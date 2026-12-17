@@ -39,9 +39,8 @@
         <DCC_Namespace>Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Shell;System;Xml;Data;Datasnap;Web;Soap;$(DCC_Namespace)</DCC_Namespace>
         <DCC_Platform>x86</DCC_Platform>
         <DCC_ImageBase>00400000</DCC_ImageBase>
-        <DCC_Icon>Assets\Icons\FirebirdBackups-v2.ico</DCC_Icon>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
-        <VerInfo_Keys>CompanyName=;FileDescription=FirebirdBackups;FileVersion=0.1.0.0;InternalName=FirebirdBackups;LegalCopyright=;LegalTrademarks=;OriginalFilename=FirebirdBackups.exe;ProductName=FirebirdBackups;ProductVersion=0.1.0.0;Comments=</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=Juan C.Cilleruelo Gonzalo;FileDescription=FirebirdBackups;FileVersion=0.1.0.0;InternalName=FirebirdBackups;LegalCopyright=Copyright (c) 2027 Juan C.Cilleruelo Gonzalo;LegalTrademarks=;OriginalFilename=FirebirdBackups.exe;ProductName=FirebirdBackups;ProductVersion=0.1.0.0;Comments=https://github.com/juanccilleruelo/FirebirdBackups</VerInfo_Keys>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_1)'!=''">
         <DCC_Define>RELEASE;$(DCC_Define)</DCC_Define>

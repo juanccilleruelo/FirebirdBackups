@@ -12,7 +12,7 @@ uses
   Vcl.Forms,
   Vcl.Menus,
   Vcl.StdCtrls, System.Classes,
-  Vcl.ToolWin;
+  Vcl.ToolWin, System.ImageList, Vcl.ImgList;
 
 type
   TMainForm = class(TForm)
@@ -39,10 +39,12 @@ type
     DatabaseSplitter: TSplitter;
     WorkspacePanel: TPanel;
     WelcomeLabel: TLabel;
+    AttributionLabel: TLabel;
     StatusBar: TStatusBar;
     OpenDatabaseDialog: TFileOpenDialog;
     DatabaseToolImages: TImageList;
     procedure AddDatabaseToolButtonClick(Sender: TObject);
+    procedure AttributionLabelClick(Sender: TObject);
     procedure FileExitMenuItemClick(Sender: TObject);
     procedure HelpAboutMenuItemClick(Sender: TObject);
   end;
@@ -54,9 +56,14 @@ implementation
 
 uses
    System.IOUtils,
-   System.SysUtils;
+   System.SysUtils,
+   Winapi.ShellAPI,
+   Winapi.Windows;
 
 {$R *.dfm}
+
+const
+   CRepositoryUrl = 'https://github.com/juanccilleruelo/FirebirdBackups';
 
 procedure TMainForm.AddDatabaseToolButtonClick(Sender: TObject);
 var
@@ -79,6 +86,11 @@ procedure TMainForm.AddDatabaseNode(const ADisplayName, ADatabasePath: string);
 begin
    DatabaseTreeView.Items.Add(nil, ADisplayName);
    DatabaseStatusBar.SimpleText := ADatabasePath;
+end;
+
+procedure TMainForm.AttributionLabelClick(Sender: TObject);
+begin
+   ShellExecute(Handle, 'open', PChar(CRepositoryUrl), nil, nil, SW_SHOWNORMAL);
 end;
 
 procedure TMainForm.Configure(AConfigurationDatabase: TConfigurationDatabase);

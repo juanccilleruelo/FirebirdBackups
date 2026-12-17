@@ -17,6 +17,7 @@ uses
    Main in 'Source\Forms\Main.pas' {MainForm};
 
 {$R *.res}
+{$R 'FirebirdBackupsIcon.res' 'FirebirdBackups.rc'}
 
 var
    ConfigurationDatabase: TConfigurationDatabase;

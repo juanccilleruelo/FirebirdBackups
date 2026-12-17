@@ -2,7 +2,7 @@ object AboutForm: TAboutForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'About FirebirdBackups'
-  ClientHeight = 266
+  ClientHeight = 348
   ClientWidth = 620
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -39,9 +39,46 @@ object AboutForm: TAboutForm
     Height = 15
     Caption = 'Version 0.1.0'
   end
+  object CopyrightLabel: TLabel
+    Left = 24
+    Top = 106
+    Width = 199
+    Height = 15
+    Caption = #169' 2027 Juan C.Cilleruelo Gonzalo'
+  end
+  object ApplicationLicenseLabel: TLabel
+    Left = 24
+    Top = 130
+    Width = 115
+    Height = 15
+    Caption = 'Apache License 2.0'
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clHotLight
+    Font.Height = -12
+    Font.Name = 'Segoe UI'
+    Font.Style = [fsUnderline]
+    ParentFont = False
+    Cursor = crHandPoint
+    OnClick = ApplicationLicenseLabelClick
+  end
+  object RepositoryUrlLabel: TLabel
+    Left = 24
+    Top = 154
+    Width = 267
+    Height = 15
+    Caption = 'github.com/juanccilleruelo/FirebirdBackups'
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clHotLight
+    Font.Height = -12
+    Font.Name = 'Segoe UI'
+    Font.Style = [fsUnderline]
+    ParentFont = False
+    Cursor = crHandPoint
+    OnClick = RepositoryUrlLabelClick
+  end
   object NoticesLabel: TLabel
     Left = 24
-    Top = 118
+    Top = 194
     Width = 119
     Height = 15
     Caption = 'Third-party notices'
@@ -54,7 +91,7 @@ object AboutForm: TAboutForm
   end
   object AttributionLabel: TLabel
     Left = 24
-    Top = 142
+    Top = 218
     Width = 548
     Height = 15
     Caption = 
@@ -63,7 +100,7 @@ object AboutForm: TAboutForm
   end
   object AuthorUrlLabel: TLabel
     Left = 24
-    Top = 166
+    Top = 242
     Width = 267
     Height = 15
     Caption = 'https://p.yusukekamiyamane.com/icon/attribution/'
@@ -78,7 +115,7 @@ object AboutForm: TAboutForm
   end
   object LicenseUrlLabel: TLabel
     Left = 24
-    Top = 190
+    Top = 266
     Width = 235
     Height = 15
     Caption = 'https://creativecommons.org/licenses/by/3.0/'
@@ -93,7 +130,7 @@ object AboutForm: TAboutForm
   end
   object CloseButton: TButton
     Left = 521
-    Top = 220
+    Top = 300
     Width = 75
     Height = 25
     Caption = 'Close'
