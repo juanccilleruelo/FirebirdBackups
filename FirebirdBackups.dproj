@@ -1,7 +1,7 @@
 ﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <ProjectGuid>{6B9DC017-6B70-42D2-89DA-5CF44561614C}</ProjectGuid>
-        <MainSource>FBBackups.dpr</MainSource>
+        <MainSource>FirebirdBackups.dpr</MainSource>
         <Config Condition="'$(Config)'==''">Debug</Config>
         <DCC_DCCCompiler>DCC32</DCC_DCCCompiler>
         <ProjectVersion>20.4</ProjectVersion>
@@ -10,7 +10,7 @@
         <Platform Condition="'$(Platform)'==''">Win32</Platform>
         <TargetedPlatforms>1</TargetedPlatforms>
         <AppType>Application</AppType>
-        <ProjectName Condition="'$(ProjectName)'==''">FBBackups</ProjectName>
+        <ProjectName Condition="'$(ProjectName)'==''">FirebirdBackups</ProjectName>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Config)'=='Base' or '$(Base)'!=''">
         <Base>true</Base>
@@ -32,16 +32,16 @@
         <Base>true</Base>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base)'!=''">
-        <SanitizedProjectName>FBBackups</SanitizedProjectName>
+        <SanitizedProjectName>FirebirdBackups</SanitizedProjectName>
         <Manifest_File>$(BDS)\bin\default_app.manifest</Manifest_File>
         <DCC_ExeOutput>.\$(Platform)\$(Config)</DCC_ExeOutput>
         <DCC_DcuOutput>.\$(Platform)\$(Config)</DCC_DcuOutput>
         <DCC_Namespace>Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Shell;System;Xml;Data;Datasnap;Web;Soap;$(DCC_Namespace)</DCC_Namespace>
         <DCC_Platform>x86</DCC_Platform>
         <DCC_ImageBase>00400000</DCC_ImageBase>
-        <DCC_Icon>Assets\Icons\FBBackups.ico</DCC_Icon>
+        <DCC_Icon>Assets\Icons\FirebirdBackups-v2.ico</DCC_Icon>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
-        <VerInfo_Keys>CompanyName=;FileDescription=FBBackups;FileVersion=0.1.0.0;InternalName=FBBackups;LegalCopyright=;LegalTrademarks=;OriginalFilename=FBBackups.exe;ProductName=FBBackups;ProductVersion=0.1.0.0;Comments=</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=FirebirdBackups;FileVersion=0.1.0.0;InternalName=FirebirdBackups;LegalCopyright=;LegalTrademarks=;OriginalFilename=FirebirdBackups.exe;ProductName=FirebirdBackups;ProductVersion=0.1.0.0;Comments=</VerInfo_Keys>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_1)'!=''">
         <DCC_Define>RELEASE;$(DCC_Define)</DCC_Define>
@@ -57,7 +57,8 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
-        <DCCReference Include="Source\Forms\UMainForm.pas">
+        <DCCReference Include="Source\Data\ConfigurationDatabase.pas"/>
+        <DCCReference Include="Source\Forms\Main.pas">
             <Form>MainForm</Form>
         </DCCReference>
         <BuildConfiguration Include="Base">
@@ -79,7 +80,7 @@
         <BorlandProject>
             <Delphi.Personality>
                 <Source>
-                    <Source Name="MainSource">FBBackups.dpr</Source>
+                    <Source Name="MainSource">FirebirdBackups.dpr</Source>
                 </Source>
             </Delphi.Personality>
             <Platforms>

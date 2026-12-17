@@ -1,14 +1,15 @@
-unit UMainForm;
+unit Main;
 
 interface
 
 uses
    Vcl.Controls,
+   Vcl.ComCtrls,
    Vcl.ExtCtrls,
    Vcl.Forms,
    Vcl.Menus,
-   Vcl.StdCtrls,
-   Vcl.ComCtrls;
+   Vcl.StdCtrls, System.Classes,
+   Vcl.ToolWin;
 
 type
    TMainForm = class(TForm)
@@ -20,6 +21,12 @@ type
       ToolsMenuItem: TMenuItem;
       HelpMenuItem: TMenuItem;
       HelpAboutMenuItem: TMenuItem;
+      DatabasePanel: TPanel;
+      DatabaseToolBar: TToolBar;
+      AddDatabaseToolButton: TToolButton;
+      DatabaseTreeView: TTreeView;
+      DatabaseStatusBar: TStatusBar;
+      DatabaseSplitter: TSplitter;
       WorkspacePanel: TPanel;
       WelcomeLabel: TLabel;
       StatusBar: TStatusBar;
@@ -45,7 +52,7 @@ end;
 
 procedure TMainForm.HelpAboutMenuItemClick(Sender: TObject);
 begin
-   MessageDlg('FBBackups' + sLineBreak + sLineBreak +
+   MessageDlg('FirebirdBackups' + sLineBreak + sLineBreak +
       'Firebird backup manager', mtInformation, [mbOK], 0);
 end;
 

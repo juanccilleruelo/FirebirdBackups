@@ -1,7 +1,7 @@
 object MainForm: TMainForm
   Left = 0
   Top = 0
-  Caption = 'FBBackups'
+  Caption = 'FirebirdBackups'
   ClientHeight = 640
   ClientWidth = 1000
   Color = clBtnFace
@@ -15,32 +15,89 @@ object MainForm: TMainForm
   Menu = MainMenu
   Position = poScreenCenter
   TextHeight = 15
-  object WorkspacePanel: TPanel
+  object DatabaseSplitter: TSplitter
+    Left = 300
+    Top = 0
+    Width = 5
+    Height = 617
+    MinSize = 220
+  end
+  object DatabasePanel: TPanel
     Left = 0
     Top = 0
-    Width = 1000
+    Width = 300
+    Height = 617
+    Align = alLeft
+    BevelOuter = bvNone
+    ParentBackground = False
+    TabOrder = 0
+    object DatabaseToolBar: TToolBar
+      Left = 0
+      Top = 0
+      Width = 300
+      ButtonHeight = 30
+      ButtonWidth = 30
+      Caption = 'DatabaseToolBar'
+      EdgeBorders = [ebBottom]
+      ShowCaptions = True
+      TabOrder = 0
+      object AddDatabaseToolButton: TToolButton
+        Left = 0
+        Top = 0
+        Hint = 'Add database'
+        Caption = '+'
+        ParentShowHint = False
+        ShowHint = True
+        Style = tbsTextButton
+      end
+    end
+    object DatabaseTreeView: TTreeView
+      Left = 0
+      Top = 32
+      Width = 300
+      Height = 562
+      Align = alClient
+      HideSelection = False
+      Indent = 19
+      ReadOnly = True
+      TabOrder = 1
+    end
+    object DatabaseStatusBar: TStatusBar
+      Left = 0
+      Top = 594
+      Width = 300
+      Height = 23
+      Panels = <>
+      SimplePanel = True
+      SimpleText = 'No databases registered'
+    end
+  end
+  object WorkspacePanel: TPanel
+    Left = 305
+    Top = 0
+    Width = 695
     Height = 617
     Align = alClient
     BevelOuter = bvNone
     Color = clWindow
     ParentBackground = False
-    TabOrder = 0
+    TabOrder = 1
     object WelcomeLabel: TLabel
       Left = 0
       Top = 0
-      Width = 1000
-      Height = 617
+      Width = 198
+      Height = 50
       Align = alClient
       Alignment = taCenter
-      Caption = 'FBBackups'#13#10'Firebird backup manager'
+      Caption = 'FirebirdBackups'#13#10'Firebird backup manager'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clGrayText
       Font.Height = -18
       Font.Name = 'Segoe UI'
       Font.Style = []
-      Layout = tlCenter
       ParentFont = False
       Transparent = True
+      Layout = tlCenter
     end
   end
   object StatusBar: TStatusBar

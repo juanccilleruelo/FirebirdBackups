@@ -1,4 +1,4 @@
-# FBBackups
+# FirebirdBackups
 
 Gestor de copias de seguridad Firebird para Windows, desarrollado en Delphi. Está pensado para el cliente o administrador que necesita una operación sencilla y fiable, no un administrador completo de bases de datos.
 
@@ -68,4 +68,3 @@ La interfaz de usuario, la lógica de políticas, la persistencia, la ejecución
 
 - [Documentación oficial de `nbackup`](https://firebirdsql.org/file/documentation/html/en/firebirddocs/nbackup/firebird-nbackup.html)
 - [Documentación de Firebird](https://firebirdsql.org/en/documentation/)
-

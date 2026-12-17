@@ -75,6 +75,15 @@ end;
 ## Unidades, VCL y DFM
 
 - Mantener la interfaz de la unidad mínima; no exponer detalles de implementación sin necesidad.
+- No usar el prefijo `U` en nombres de archivos ni de unidades Pascal.
+- Una unidad visual usará un nombre funcional corto y tendrá archivos gemelos con el mismo
+  nombre: `Main.pas` y `Main.dfm`, por ejemplo. La clase del formulario terminará en
+  `Form`: `TMainForm`, `TDatabaseProfileForm` o `TRestoreWizardForm`.
+- Una unidad no visual usará el nombre de su responsabilidad, como
+  `ConfigurationDatabase.pas` para `TConfigurationDatabase`.
+- No crear unidades que colisionen con nombres de RTL, VCL o FMX, tales como `Forms`,
+  `Controls`, `Classes`, `Dialogs` o `Graphics`, ni duplicar nombres de unidad
+  dentro de las rutas de búsqueda del proyecto.
 - Al editar un formulario, mantener sincronizados `.pas` y `.dfm`. No renombrar ni eliminar componentes/eventos declarados por el diseñador sin actualizar ambos lados.
 - No editar a mano propiedades serializadas del DFM si el diseñador puede gestionarlas con seguridad. Antes de cambios textuales en un DFM, comprobar que el diseñador no sea el editor activo.
 - No reorganizar automáticamente cláusulas `uses`, componentes o propiedades solo por estilo si no forma parte de la tarea.
@@ -86,6 +95,12 @@ end;
 - Limitar los cambios a la tarea solicitada; no mezclar refactorizaciones no relacionadas.
 - Tras modificar código, revisar errores de compilación previsibles: símbolos, visibilidad, tipos, `uses`, ciclo de vida, eventos VCL y compatibilidad de versión.
 - Compilar o ejecutar las pruebas pertinentes cuando el entorno y la tarea lo permitan. Si no se puede compilar, indicar claramente qué no se verificó y por qué.
+
+## Distribución
+
+- El resultado distribuible de este proyecto debe ser un único ejecutable de Windows. No añadir DLLs, ficheros de configuración ni otros binarios externos como requisito de ejecución salvo autorización explícita.
+- Cuando se requiera SQLite con FireDAC, usar enlazado estático del motor e incluir `FireDAC.Phys.SQLiteWrapper.Stat`; no depender de `sqlite3.dll`.
+- Los datos creados por la aplicación, como la base SQLite de configuración, pueden vivir junto al ejecutable o en la ubicación de datos definida por el producto, pero no forman parte del paquete distribuible.
 
 Ejemplos de estructuras de control:
 
@@ -182,4 +197,3 @@ except
      raise;
    end;
 end;
-

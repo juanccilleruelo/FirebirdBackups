@@ -1,10 +1,11 @@
-# FBBackups icon assets
+# FirebirdBackups icon assets
 
-`FBBackups.ico` is the classic 256 pixel Windows application icon used by the
+`FirebirdBackups-v2.ico` is the Windows application icon currently used by the
 Delphi project. Its classic bitmap encoding is compatible with RAD Studio's
-resource compiler.
+resource compiler. `FirebirdBackups-v2-Master.png` is its source master asset.
 
-`FBBackups-Icon-Master.png` is the transparent 1254 pixel master asset.
+`FirebirdBackups.ico` and `FirebirdBackups-Icon-Master.png` are retained as the
+first icon iteration.
 `Store/` contains transparent PNG derivatives for common Windows and store
 package requirements: 16, 24, 32, 48, 64, 72, 96, 120, 128, 144, 152, 180,
 192, 256 and 512 pixels.

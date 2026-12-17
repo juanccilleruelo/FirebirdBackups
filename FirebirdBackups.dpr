@@ -1,0 +1,28 @@
+program FirebirdBackups;
+
+uses
+   Vcl.Forms,
+   FireDAC.Stan.Def,
+   FireDac.Stan.Async,
+   FireDAC.VCLUI.Wait,
+   ConfigurationDatabase in 'Source\Data\ConfigurationDatabase.pas',
+   Main in 'Source\Forms\Main.pas' {MainForm};
+
+{$R *.res}
+
+var
+   ConfigurationDatabase: TConfigurationDatabase;
+
+begin
+   Application.Initialize;
+   Application.MainFormOnTaskbar := True;
+   Application.Title := 'FirebirdBackups';
+   ConfigurationDatabase := TConfigurationDatabase.Create;
+   try
+      ConfigurationDatabase.Initialize;
+      Application.CreateForm(TMainForm, MainForm);
+      Application.Run;
+   finally
+      ConfigurationDatabase.Free;
+   end;
+end.
