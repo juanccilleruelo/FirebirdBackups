@@ -13,6 +13,7 @@ uses
    FireDac.Stan.Async,
    FireDAC.VCLUI.Wait,
    ConfigurationDatabase in 'Source\Data\ConfigurationDatabase.pas',
+   About in 'Source\Forms\About.pas' {AboutForm},
    Main in 'Source\Forms\Main.pas' {MainForm};
 
 {$R *.res}

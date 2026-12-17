@@ -87,8 +87,8 @@ object MainForm: TMainForm
     object WelcomeLabel: TLabel
       Left = 0
       Top = 0
-      Width = 198
-      Height = 50
+      Width = 695
+      Height = 617
       Align = alClient
       Alignment = taCenter
       Caption = 'FirebirdBackups'#13#10'Firebird backup manager'
@@ -100,6 +100,8 @@ object MainForm: TMainForm
       ParentFont = False
       Transparent = True
       Layout = tlCenter
+      ExplicitWidth = 198
+      ExplicitHeight = 50
     end
   end
   object StatusBar: TStatusBar
@@ -151,7 +153,7 @@ object MainForm: TMainForm
       end>
     Options = [fdoStrictFileTypes, fdoForceFileSystem, fdoPathMustExist, fdoFileMustExist]
     Title = 'Select Firebird database'
-    Left = 104
+    Left = 144
     Top = 40
   end
 end

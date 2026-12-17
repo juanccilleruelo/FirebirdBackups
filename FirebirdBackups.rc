@@ -1,1 +1,2 @@
 MAINICON ICON "Assets\Icons\FirebirdBackups-v2.ico"
+ADD_DATABASE_ICON RCDATA "Assets\Icons\database--plus.png"

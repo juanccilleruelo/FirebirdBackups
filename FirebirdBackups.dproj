@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <ProjectGuid>{6B9DC017-6B70-42D2-89DA-5CF44561614C}</ProjectGuid>
         <MainSource>FirebirdBackups.dpr</MainSource>
@@ -61,6 +61,12 @@
         <DCCReference Include="Source\Forms\Main.pas">
             <Form>MainForm</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\About.pas">
+            <Form>AboutForm</Form>
+        </DCCReference>
+        <RcCompile Include="FirebirdBackups.rc">
+            <Form>FirebirdBackups.RES</Form>
+        </RcCompile>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
