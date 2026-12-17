@@ -64,9 +64,6 @@
         <DCCReference Include="Source\Forms\About.pas">
             <Form>AboutForm</Form>
         </DCCReference>
-        <RcCompile Include="FirebirdBackups.rc">
-            <Form>FirebirdBackups.RES</Form>
-        </RcCompile>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
