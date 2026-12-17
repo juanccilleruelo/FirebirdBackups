@@ -7,6 +7,7 @@ uses
 
 type
   TDatabaseReference = record
+    DatabaseId   : Integer;
     DisplayName  : string;
     DatabasePath : string;
   end;
@@ -22,6 +23,7 @@ type
     constructor Create;
     destructor Destroy; override;
     function AddDatabase(const ADisplayName, ADatabasePath: string): Boolean;
+    function DeleteDatabase(ADatabaseId: Integer): Boolean;
     function GetDatabases: TDatabaseReferences;
     procedure Initialize;
     property DatabaseFileName: string read FDatabaseFileName;
@@ -87,6 +89,22 @@ begin
    end;
 end;
 
+function TConfigurationDatabase.DeleteDatabase(ADatabaseId: Integer): Boolean;
+var
+   Query : TFDQuery;
+begin
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text := 'DELETE FROM DATABASES WHERE DB_ID = :prmDB_ID';
+      Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+      Query.ExecSQL;
+      Result := Query.RowsAffected = 1;
+   finally
+      Query.Free;
+   end;
+end;
+
 procedure TConfigurationDatabase.CreateSchema;
 begin
    FConnection.ExecSQL(CCreateDatabasesTable);
@@ -102,14 +120,14 @@ begin
    try
       Query.Connection := FConnection;
       Query.SQL.Text :=
-         'SELECT DISPLAY_NAME ,  '+
-         '       DATABASE_PATH   '+
-         'FROM   DATABASES       '+
-         'ORDER BY DISPLAY_NAME  ';
+         'SELECT DB_ID, DISPLAY_NAME, DATABASE_PATH '+
+         'FROM   DATABASES                          '+
+         'ORDER BY DISPLAY_NAME                     ';
       Query.Open;
       while not Query.Eof do begin
          Index := Length(Result);
          SetLength(Result, Index + 1);
+         Result[Index].DatabaseId   := Query.FieldByName('DB_ID'        ).AsInteger;
          Result[Index].DisplayName  := Query.FieldByName('DISPLAY_NAME' ).AsString;
          Result[Index].DatabasePath := Query.FieldByName('DATABASE_PATH').AsString;
          Query.Next;

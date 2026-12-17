@@ -14,6 +14,7 @@ uses
    FireDAC.VCLUI.Wait,
    ConfigurationDatabase in 'Source\Data\ConfigurationDatabase.pas',
    About in 'Source\Forms\About.pas' {AboutForm},
+   Schedule in 'Source\Forms\Schedule.pas' {ScheduleForm},
    Main in 'Source\Forms\Main.pas' {MainForm};
 
 {$R *.res}

@@ -60,6 +60,9 @@ object MainForm: TMainForm
       HideSelection = False
       Indent = 19
       ReadOnly = True
+      PopupMenu = DatabaseContextMenu
+      OnContextPopup = DatabaseTreeViewContextPopup
+      OnDblClick = DatabaseTreeViewDblClick
       TabOrder = 1
     end
     object DatabaseStatusBar: TStatusBar
@@ -173,6 +176,21 @@ object MainForm: TMainForm
     Title = 'Select Firebird database'
     Left = 144
     Top = 40
+  end
+  object DatabaseContextMenu: TPopupMenu
+    Left = 184
+    Top = 40
+    object EditScheduleMenuItem: TMenuItem
+      Caption = '&Editar programaci'#243'n'
+      OnClick = EditScheduleMenuItemClick
+    end
+    object DatabaseContextMenuSeparator: TMenuItem
+      Caption = '-'
+    end
+    object DeleteDatabaseMenuItem: TMenuItem
+      Caption = '&Eliminar'
+      OnClick = DeleteDatabaseMenuItemClick
+    end
   end
   object DatabaseToolImages: TImageList
     ColorDepth = cd32Bit

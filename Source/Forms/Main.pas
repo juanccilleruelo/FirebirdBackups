@@ -5,6 +5,7 @@ interface
 uses
   About,
   ConfigurationDatabase,
+  System.Types,
   Vcl.Controls,
   Vcl.ComCtrls,
   Vcl.Dialogs,
@@ -18,7 +19,10 @@ type
   TMainForm = class(TForm)
   private
     FConfigurationDatabase: TConfigurationDatabase;
-    procedure AddDatabaseNode(const ADisplayName, ADatabasePath: string);
+    procedure AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
+    procedure DeleteDatabaseNode(ANode: TTreeNode);
+    procedure EditDatabaseSchedule(ANode: TTreeNode);
+    function GetDatabaseNodeId(ANode: TTreeNode): Integer;
     procedure LoadDatabaseNodes;
   public
     procedure Configure(AConfigurationDatabase: TConfigurationDatabase);
@@ -43,8 +47,17 @@ type
     StatusBar: TStatusBar;
     OpenDatabaseDialog: TFileOpenDialog;
     DatabaseToolImages: TImageList;
+    DatabaseContextMenu: TPopupMenu;
+    EditScheduleMenuItem: TMenuItem;
+    DatabaseContextMenuSeparator: TMenuItem;
+    DeleteDatabaseMenuItem: TMenuItem;
     procedure AddDatabaseToolButtonClick(Sender: TObject);
     procedure AttributionLabelClick(Sender: TObject);
+    procedure DatabaseTreeViewContextPopup(Sender: TObject; MousePos: TPoint;
+       var Handled: Boolean);
+    procedure DatabaseTreeViewDblClick(Sender: TObject);
+    procedure DeleteDatabaseMenuItemClick(Sender: TObject);
+    procedure EditScheduleMenuItemClick(Sender: TObject);
     procedure FileExitMenuItemClick(Sender: TObject);
     procedure HelpAboutMenuItemClick(Sender: TObject);
   end;
@@ -55,6 +68,7 @@ var
 implementation
 
 uses
+   Schedule,
    System.IOUtils,
    System.SysUtils,
    Winapi.ShellAPI,
@@ -78,14 +92,19 @@ begin
    DatabasePath := OpenDatabaseDialog.FileName;
    DisplayName := TPath.GetFileNameWithoutExtension(DatabasePath);
    if FConfigurationDatabase.AddDatabase(DisplayName, DatabasePath) then begin
-      AddDatabaseNode(DisplayName, DatabasePath);
+      LoadDatabaseNodes;
+      DatabaseStatusBar.SimpleText := DatabasePath;
    end;
 end;
 
-procedure TMainForm.AddDatabaseNode(const ADisplayName, ADatabasePath: string);
+procedure TMainForm.AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
+var
+   Node : TTreeNode;
 begin
-   DatabaseTreeView.Items.Add(nil, ADisplayName);
-   DatabaseStatusBar.SimpleText := ADatabasePath;
+   Node := DatabaseTreeView.Items.Add(nil, ADatabaseReference.DisplayName);
+   { Store the DB_ID in the node data so edit/delete actions can address the registration. }
+   Node.Data := Pointer(NativeInt(ADatabaseReference.DatabaseId));
+   DatabaseStatusBar.SimpleText := ADatabaseReference.DatabasePath;
 end;
 
 procedure TMainForm.AttributionLabelClick(Sender: TObject);
@@ -97,6 +116,98 @@ procedure TMainForm.Configure(AConfigurationDatabase: TConfigurationDatabase);
 begin
    FConfigurationDatabase := AConfigurationDatabase;
    LoadDatabaseNodes;
+end;
+
+procedure TMainForm.DatabaseTreeViewContextPopup(Sender: TObject; MousePos: TPoint;
+   var Handled: Boolean);
+var
+   Node : TTreeNode;
+begin
+   Node := DatabaseTreeView.GetNodeAt(MousePos.X, MousePos.Y);
+   if (Node <> nil) and (Node.Level = 0) then begin
+      DatabaseTreeView.Selected := Node;
+   end
+   else begin
+      Handled := True;
+   end;
+end;
+
+procedure TMainForm.DatabaseTreeViewDblClick(Sender: TObject);
+var
+   Node              : TTreeNode;
+   CursorPosition    : TPoint;
+   DatabaseTreePoint : TPoint;
+begin
+   GetCursorPos(CursorPosition);
+   DatabaseTreePoint := DatabaseTreeView.ScreenToClient(CursorPosition);
+   Node := DatabaseTreeView.GetNodeAt(DatabaseTreePoint.X, DatabaseTreePoint.Y);
+   if (Node <> nil) and (Node.Level = 0) then begin
+      DatabaseTreeView.Selected := Node;
+      EditDatabaseSchedule(Node);
+   end;
+end;
+
+procedure TMainForm.DeleteDatabaseMenuItemClick(Sender: TObject);
+var
+   Node : TTreeNode;
+begin
+   Node := DatabaseTreeView.Selected;
+   if (Node <> nil) and (Node.Level = 0) then begin
+      DeleteDatabaseNode(Node);
+   end;
+end;
+
+procedure TMainForm.DeleteDatabaseNode(ANode: TTreeNode);
+var
+   DatabaseId  : Integer;
+   MessageText : string;
+begin
+   DatabaseId := GetDatabaseNodeId(ANode);
+   if DatabaseId <= 0 then begin
+      Exit;
+   end;
+
+   MessageText := Format(
+      #191'Eliminar la entrada "%s" del registro de copias de seguridad?' + sLineBreak +
+      sLineBreak +
+      'Solo se eliminar'#225' esta entrada del registro de bases de datos de FirebirdBackups. ' +
+      'Ni los archivos de copia de seguridad ni el archivo de la base de datos ser'#225'n ' +
+      'eliminados ni modificados en absoluto.',
+      [ANode.Text]);
+   if MessageBox(Handle, PChar(MessageText), 'FirebirdBackups',
+      MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
+      Exit;
+   end;
+
+   if not FConfigurationDatabase.DeleteDatabase(DatabaseId) then begin
+      MessageBox(Handle, 'No se pudo eliminar la entrada del registro.',
+         'FirebirdBackups', MB_OK or MB_ICONERROR);
+      Exit;
+   end;
+   LoadDatabaseNodes;
+end;
+
+procedure TMainForm.EditDatabaseSchedule(ANode: TTreeNode);
+var
+   ScheduleForm : TScheduleForm;
+begin
+   ScheduleForm := TScheduleForm.Create(Self);
+   try
+      ScheduleForm.DatabaseName := ANode.Text;
+      ScheduleForm.ShowModal;
+   finally
+      ScheduleForm.Free;
+   end;
+end;
+
+procedure TMainForm.EditScheduleMenuItemClick(Sender: TObject);
+var
+   Node : TTreeNode;
+begin
+   Node := DatabaseTreeView.Selected;
+   if (Node <> nil) and (Node.Level = 0) then begin
+      EditDatabaseSchedule(Node);
+   end;
 end;
 
 procedure TMainForm.FileExitMenuItemClick(Sender: TObject);
@@ -116,6 +227,11 @@ begin
    end;
 end;
 
+function TMainForm.GetDatabaseNodeId(ANode: TTreeNode): Integer;
+begin
+   Result := Integer(NativeInt(ANode.Data));
+end;
+
 procedure TMainForm.LoadDatabaseNodes;
 var
    DatabaseReference  : TDatabaseReference;
@@ -126,8 +242,7 @@ begin
       DatabaseTreeView.Items.Clear;
       DatabaseReferences := FConfigurationDatabase.GetDatabases;
       for DatabaseReference in DatabaseReferences do begin
-         AddDatabaseNode(DatabaseReference.DisplayName,
-            DatabaseReference.DatabasePath);
+         AddDatabaseNode(DatabaseReference);
       end;
       if Length(DatabaseReferences) = 0 then begin
          DatabaseStatusBar.SimpleText := 'No databases registered';
