@@ -2,6 +2,13 @@ program FirebirdBackups;
 
 uses
    Vcl.Forms,
+   Vcl.ComCtrls,
+   Vcl.Dialogs,
+   Vcl.ExtCtrls,
+   Vcl.Menus,
+   Vcl.StdCtrls,
+   Vcl.ToolWin,
+   FireDAC.DApt,
    FireDAC.Stan.Def,
    FireDac.Stan.Async,
    FireDAC.VCLUI.Wait,
@@ -21,6 +28,7 @@ begin
    try
       ConfigurationDatabase.Initialize;
       Application.CreateForm(TMainForm, MainForm);
+      MainForm.Configure(ConfigurationDatabase);
       Application.Run;
    finally
       ConfigurationDatabase.Free;

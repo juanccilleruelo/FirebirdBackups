@@ -16,6 +16,7 @@ Escribir código Delphi claro, consistente, mantenible y compilable. Antes de mo
 - Declarar variables locales en la sección `var`, limitar su alcance e inicializarlas antes de usarlas. Agrupar variables del mismo tipo solo cuando mejore la lectura.
 - Las variables irán una por línea, con su tipo. 
 - Los tipos de las variables irán alineados verticalmente para facilitar su lectura y localización. Cuando sea necesario en la misma linea se incluirá un comentario {} con su propósito. 
+ - En la declaración de la clase y en general en el interface de cada unit se utilizará una identación de 2 caracteres. Es una excepción a la norma. 
 
 ## Bloques y flujo de control
 
@@ -85,6 +86,7 @@ end;
   `Controls`, `Classes`, `Dialogs` o `Graphics`, ni duplicar nombres de unidad
   dentro de las rutas de búsqueda del proyecto.
 - Al editar un formulario, mantener sincronizados `.pas` y `.dfm`. No renombrar ni eliminar componentes/eventos declarados por el diseñador sin actualizar ambos lados.
+- No declarar los manejadores de evento en el código. Son propiedades del dfm.
 - No editar a mano propiedades serializadas del DFM si el diseñador puede gestionarlas con seguridad. Antes de cambios textuales en un DFM, comprobar que el diseñador no sea el editor activo.
 - No reorganizar automáticamente cláusulas `uses`, componentes o propiedades solo por estilo si no forma parte de la tarea.
 - No realizar en el .pas cosas que sean claramente de creación de objetos visuales y componentes que van en el .dfm. 
@@ -197,3 +199,14 @@ except
      raise;
    end;
 end;
+
+Ejemplo de declaración de variables, tanto locales como en la clase:
+
+var   DatabasePath  :string;  {Comentario de ejemplo}
+    DisplayName  :string;****
+
+A continuación de la palabra clave var se ponde la primera variable. 
+Las variables locales no llevan ningún prefijo. Ninguno. Ni un L ni nada. Nombran lo que almacenan lógicamente. No indican el tipo de dato que contienen ni nada de eso. 
+El tipo de da datos de todas las variables va encolumnado y para que sea más fácil leerlo. 
+Las variables también van encolumnadas a la izquierda. 
+si necesitan un comentario explicando su función se pondrá como en el ejemplo. 

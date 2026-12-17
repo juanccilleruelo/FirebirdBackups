@@ -35,6 +35,7 @@ object MainForm: TMainForm
       Left = 0
       Top = 0
       Width = 300
+      Height = 29
       ButtonHeight = 30
       ButtonWidth = 30
       Caption = 'DatabaseToolBar'
@@ -49,13 +50,14 @@ object MainForm: TMainForm
         ParentShowHint = False
         ShowHint = True
         Style = tbsTextButton
+        OnClick = AddDatabaseToolButtonClick
       end
     end
     object DatabaseTreeView: TTreeView
       Left = 0
-      Top = 32
+      Top = 29
       Width = 300
-      Height = 562
+      Height = 565
       Align = alClient
       HideSelection = False
       Indent = 19
@@ -138,5 +140,18 @@ object MainForm: TMainForm
         OnClick = HelpAboutMenuItemClick
       end
     end
+  end
+  object OpenDatabaseDialog: TFileOpenDialog
+    DefaultExtension = 'fdb'
+    FavoriteLinks = <>
+    FileTypes = <
+      item
+        DisplayName = 'Firebird databases (*.fdb)'
+        FileMask = '*.fdb'
+      end>
+    Options = [fdoStrictFileTypes, fdoForceFileSystem, fdoPathMustExist, fdoFileMustExist]
+    Title = 'Select Firebird database'
+    Left = 104
+    Top = 40
   end
 end
