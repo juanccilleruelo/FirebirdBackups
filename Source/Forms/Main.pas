@@ -12,18 +12,21 @@ uses
   Vcl.ExtCtrls,
   Vcl.Forms,
   Vcl.Menus,
-  Vcl.StdCtrls, System.Classes,
-  Vcl.ToolWin, System.ImageList, Vcl.ImgList;
+  Vcl.StdCtrls,
+  System.Classes,
+  Vcl.ToolWin;
 
 type
   TMainForm = class(TForm)
   private
     FConfigurationDatabase: TConfigurationDatabase;
+    FServerRunning: Boolean;
     procedure AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
     procedure DeleteDatabaseNode(ANode: TTreeNode);
     procedure EditDatabaseSchedule(ANode: TTreeNode);
     function GetDatabaseNodeId(ANode: TTreeNode): Integer;
     procedure LoadDatabaseNodes;
+    procedure UpdateFirebirdServerStatus;
   public
     procedure Configure(AConfigurationDatabase: TConfigurationDatabase);
   published
@@ -44,6 +47,17 @@ type
     WorkspacePanel: TPanel;
     WelcomeLabel: TLabel;
     AttributionLabel: TLabel;
+    ServerStatusPanel: TPanel;
+    ServerFoundImage: TImage;
+    ServerNotFoundImage: TImage;
+    ServerStatusTitleLabel: TLabel;
+    ServerStatusDetailLabel: TLabel;
+    GbakFoundImage: TImage;
+    GbakNotFoundImage: TImage;
+    GbakStatusLabel: TLabel;
+    NbackupFoundImage: TImage;
+    NbackupNotFoundImage: TImage;
+    NbackupStatusLabel: TLabel;
     StatusBar: TStatusBar;
     OpenDatabaseDialog: TFileOpenDialog;
     DatabaseToolImages: TImageList;
@@ -69,8 +83,11 @@ implementation
 
 uses
    Schedule,
+   FirebirdServerDetection,
    System.IOUtils,
    System.SysUtils,
+   Vcl.Graphics,
+   Vcl.Imaging.pngimage,
    Winapi.ShellAPI,
    Winapi.Windows;
 
@@ -84,6 +101,10 @@ var
    DatabasePath : string;
    DisplayName  : string;
 begin
+   if not FServerRunning then begin
+      Exit;
+   end;
+
    OpenDatabaseDialog.DefaultFolder := ExtractFilePath(ParamStr(0));
    if not OpenDatabaseDialog.Execute then begin
       Exit;
@@ -116,6 +137,7 @@ procedure TMainForm.Configure(AConfigurationDatabase: TConfigurationDatabase);
 begin
    FConfigurationDatabase := AConfigurationDatabase;
    LoadDatabaseNodes;
+   UpdateFirebirdServerStatus;
 end;
 
 procedure TMainForm.DatabaseTreeViewContextPopup(Sender: TObject; MousePos: TPoint;
@@ -123,6 +145,11 @@ procedure TMainForm.DatabaseTreeViewContextPopup(Sender: TObject; MousePos: TPoi
 var
    Node : TTreeNode;
 begin
+   if not FServerRunning then begin
+      Handled := True;
+      Exit;
+   end;
+
    Node := DatabaseTreeView.GetNodeAt(MousePos.X, MousePos.Y);
    if (Node <> nil) and (Node.Level = 0) then begin
       DatabaseTreeView.Selected := Node;
@@ -138,6 +165,10 @@ var
    CursorPosition    : TPoint;
    DatabaseTreePoint : TPoint;
 begin
+   if not FServerRunning then begin
+      Exit;
+   end;
+
    GetCursorPos(CursorPosition);
    DatabaseTreePoint := DatabaseTreeView.ScreenToClient(CursorPosition);
    Node := DatabaseTreeView.GetNodeAt(DatabaseTreePoint.X, DatabaseTreePoint.Y);
@@ -151,6 +182,10 @@ procedure TMainForm.DeleteDatabaseMenuItemClick(Sender: TObject);
 var
    Node : TTreeNode;
 begin
+   if not FServerRunning then begin
+      Exit;
+   end;
+
    Node := DatabaseTreeView.Selected;
    if (Node <> nil) and (Node.Level = 0) then begin
       DeleteDatabaseNode(Node);
@@ -204,6 +239,10 @@ procedure TMainForm.EditScheduleMenuItemClick(Sender: TObject);
 var
    Node : TTreeNode;
 begin
+   if not FServerRunning then begin
+      Exit;
+   end;
+
    Node := DatabaseTreeView.Selected;
    if (Node <> nil) and (Node.Level = 0) then begin
       EditDatabaseSchedule(Node);
@@ -250,6 +289,65 @@ begin
    finally
       DatabaseTreeView.Items.EndUpdate;
    end;
+end;
+
+procedure TMainForm.UpdateFirebirdServerStatus;
+var
+   EnvironmentStatus : TFirebirdEnvironmentStatus;
+   ServerLabel       : string;
+
+   procedure SetToolStatus(AFoundImage, ANotFoundImage: TImage;
+      AStatusLabel: TLabel; AInstalled: Boolean; const AToolName: string);
+   begin
+      AFoundImage.Visible := AInstalled;
+      ANotFoundImage.Visible := not AInstalled;
+      if AInstalled then begin
+         AStatusLabel.Caption := AToolName + ' instalado';
+         AStatusLabel.Font.Color := clGreen;
+      end
+      else begin
+         AStatusLabel.Caption := AToolName + ' no instalado';
+         AStatusLabel.Font.Color := clMaroon;
+      end;
+   end;
+
+begin
+   EnvironmentStatus := DetectFirebirdEnvironment;
+   FServerRunning := EnvironmentStatus.ServerState = fssRunning;
+
+   ServerFoundImage.Visible := FServerRunning;
+   ServerNotFoundImage.Visible := not FServerRunning;
+
+   if EnvironmentStatus.ServerState = fssNotInstalled then begin
+      ServerStatusDetailLabel.Caption := 'Servidor Firebird no detectado';
+      ServerStatusDetailLabel.Font.Color := clMaroon;
+   end
+   else begin
+      if EnvironmentStatus.ServerVersion <> '' then begin
+         ServerLabel := 'Servidor Firebird ' + EnvironmentStatus.ServerVersion;
+      end
+      else begin
+         ServerLabel := 'Servidor Firebird (versi'#243'n desconocida)';
+      end;
+      if EnvironmentStatus.ServerState = fssRunning then begin
+         ServerStatusDetailLabel.Caption := ServerLabel + ' en ejecuci'#243'n';
+         ServerStatusDetailLabel.Font.Color := clGreen;
+      end
+      else begin
+         ServerStatusDetailLabel.Caption := ServerLabel + ' detenido';
+         ServerStatusDetailLabel.Font.Color := clMaroon;
+      end;
+   end;
+
+   SetToolStatus(GbakFoundImage, GbakNotFoundImage, GbakStatusLabel,
+      EnvironmentStatus.GbakInstalled, 'gbak.exe');
+   SetToolStatus(NbackupFoundImage, NbackupNotFoundImage, NbackupStatusLabel,
+      EnvironmentStatus.NbackupInstalled, 'nbackup.exe');
+
+   AddDatabaseToolButton.Enabled := FServerRunning;
+   DatabaseTreeView.Enabled := FServerRunning;
+   EditScheduleMenuItem.Enabled := FServerRunning;
+   DeleteDatabaseMenuItem.Enabled := FServerRunning;
 end;
 
 end.

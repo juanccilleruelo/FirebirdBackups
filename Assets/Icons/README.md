@@ -16,6 +16,9 @@ The main form toolbar uses `database--plus-24.png`. The 16 and 32 pixel variants
 are kept as `database--plus.png` and `database--plus-32.png`. These icons derive
 from Fugue Icons; see `ATTRIBUTIONS.md`.
 
+The server-status card uses `server-running-32.png` and
+`server-not-running-32.png`.
+
 `FirebirdBackups.rc` compiles to `FirebirdBackupsIcon.res`, which is linked by
 the DPR for the application icon. If `FirebirdBackups-v2.ico` changes, rebuild
 that resource file with `brcc32` before rebuilding the Delphi project.

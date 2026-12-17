@@ -12,6 +12,7 @@ uses
    FireDAC.Stan.Def,
    FireDac.Stan.Async,
    FireDAC.VCLUI.Wait,
+   FirebirdServerDetection in 'Source\Firebird\FirebirdServerDetection.pas',
    ConfigurationDatabase in 'Source\Data\ConfigurationDatabase.pas',
    About in 'Source\Forms\About.pas' {AboutForm},
    Schedule in 'Source\Forms\Schedule.pas' {ScheduleForm},
