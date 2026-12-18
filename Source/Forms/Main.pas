@@ -84,6 +84,7 @@ implementation
 uses
    Schedule,
    FirebirdServerDetection,
+   FirebirdCredentials,
    System.IOUtils,
    System.SysUtils,
    Vcl.Graphics,
@@ -219,16 +220,32 @@ begin
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
    end;
+   if not DeleteFirebirdCredential(DatabaseId) then begin
+      MessageBox(Handle,
+         'No se pudieron eliminar las credenciales guardadas de la base de datos.',
+         'FirebirdBackups', MB_OK or MB_ICONWARNING);
+   end;
    LoadDatabaseNodes;
 end;
 
 procedure TMainForm.EditDatabaseSchedule(ANode: TTreeNode);
 var
-   ScheduleForm : TScheduleForm;
+   DatabaseId        : Integer;
+   DatabaseReference : TDatabaseReference;
+   ScheduleForm      : TScheduleForm;
 begin
+   DatabaseId := GetDatabaseNodeId(ANode);
+   if DatabaseId <= 0 then begin
+      Exit;
+   end;
+   if not FConfigurationDatabase.GetDatabaseById(DatabaseId, DatabaseReference) then begin
+      MessageBox(Handle, 'No se encontr'#243' la base de datos seleccionada.',
+         'FirebirdBackups', MB_OK or MB_ICONERROR);
+      Exit;
+   end;
    ScheduleForm := TScheduleForm.Create(Self);
    try
-      ScheduleForm.DatabaseName := ANode.Text;
+      ScheduleForm.Initialize(FConfigurationDatabase, DatabaseReference);
       ScheduleForm.ShowModal;
    finally
       ScheduleForm.Free;

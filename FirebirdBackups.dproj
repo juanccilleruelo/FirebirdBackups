@@ -57,12 +57,17 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="Source\Firebird\FirebirdServerDetection.pas"/>
+        <DCCReference Include="Source\Firebird\FirebirdCredentials.pas"/>
+        <DCCReference Include="Source\Backup\NBackupExecutor.pas"/>
         <DCCReference Include="Source\Data\ConfigurationDatabase.pas"/>
         <DCCReference Include="Source\Forms\Main.pas">
             <Form>MainForm</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\About.pas">
             <Form>AboutForm</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Credentials.pas">
+            <Form>CredentialsForm</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\Schedule.pas">
             <Form>ScheduleForm</Form>

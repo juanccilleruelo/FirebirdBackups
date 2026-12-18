@@ -13,8 +13,11 @@ uses
    FireDac.Stan.Async,
    FireDAC.VCLUI.Wait,
    FirebirdServerDetection in 'Source\Firebird\FirebirdServerDetection.pas',
+   FirebirdCredentials in 'Source\Firebird\FirebirdCredentials.pas',
+   NBackupExecutor in 'Source\Backup\NBackupExecutor.pas',
    ConfigurationDatabase in 'Source\Data\ConfigurationDatabase.pas',
    About in 'Source\Forms\About.pas' {AboutForm},
+   Credentials in 'Source\Forms\Credentials.pas' {CredentialsForm},
    Schedule in 'Source\Forms\Schedule.pas' {ScheduleForm},
    Main in 'Source\Forms\Main.pas' {MainForm};
 
