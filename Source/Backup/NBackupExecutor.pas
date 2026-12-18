@@ -53,6 +53,8 @@ type
 
 function CheckFirebirdConnection(const AIsqlPath, ADatabasePath: string;
    const ACredential: TFirebirdCredential): TFirebirdConnectionCheckResult;
+function CheckDestinationReady(const ADirectory: string;
+   ARequiredBytes: Int64): string;
 function BuildNBackupDiagnostics(const AResult: TNBackupResult): string;
 function BuildNBackupRestoreDiagnostics(
    const AResult: TNBackupRestoreResult): string;
@@ -63,6 +65,7 @@ function RunNBackup(const AExecutablePath: string;
 function RunNBackupRestore(const AExecutablePath,
    ARestoredDatabasePath: string;
    const ABackupFiles: array of string): TNBackupRestoreResult;
+function GetLocalFileSize(const APath: string; out AFileSize: Int64): Boolean;
 function SafeFileNamePart(const AValue: string): string;
 
 implementation
@@ -306,8 +309,15 @@ begin
    end;
 end;
 
+const
+   { There is no user cancellation. When a timeout expires the child process is
+     terminated and the operation reports an error. }
+   CNBackupProcessTimeoutMs = 2 * 60 * 60 * 1000;
+   CIsqlProcessTimeoutMs = 5 * 60 * 1000;
+
 function RunHiddenProcess(const AExecutablePath, ACommandLine,
-   AEnvironmentBlock, AWorkingDirectory: string): TProcessRunResult;
+   AEnvironmentBlock, AWorkingDirectory: string;
+   ATimeoutMs: DWORD): TProcessRunResult;
 var
    CommandLine       : string;
    ErrorStream       : TMemoryStream;
@@ -321,6 +331,7 @@ var
    StandardOutputRead: THandle;
    StandardOutputWrite: THandle;
    StartupInfo       : TStartupInfo;
+   StartTick         : UInt64;
    WaitResult        : DWORD;
 begin
    Result := Default(TProcessRunResult);
@@ -399,6 +410,7 @@ begin
 
       OutputStream := TMemoryStream.Create;
       ErrorStream := TMemoryStream.Create;
+      StartTick := GetTickCount64;
 
       repeat
          DrainPipe(StandardOutputRead, OutputStream);
@@ -407,6 +419,15 @@ begin
          if WaitResult = WAIT_FAILED then begin
             Result.ErrorMessage := 'No se pudo esperar a que terminara el proceso: ' +
                SysErrorMessage(GetLastError);
+            Break;
+         end;
+         if (WaitResult = WAIT_TIMEOUT) and (ATimeoutMs > 0) and
+            (GetTickCount64 - StartTick >= ATimeoutMs) then begin
+            Result.ErrorMessage := Format(
+               'El proceso excedi'#243' el tiempo m'#225'ximo permitido (%d segundos).',
+               [Integer(ATimeoutMs div 1000)]);
+            TerminateProcess(ProcessInfo.hProcess, 1);
+            WaitForSingleObject(ProcessInfo.hProcess, 5000);
             Break;
          end;
       until WaitResult = WAIT_OBJECT_0;
@@ -457,6 +478,133 @@ begin
       end;
       Result := TDirectory.Exists(ANormalizedPath);
    except
+      Result := False;
+   end;
+end;
+
+function FormatByteSize(ABytes: Int64): string;
+begin
+   if ABytes >= 1024 * 1024 * 1024 then begin
+      Result := Format('%.2f GB',
+         [ABytes / (1024.0 * 1024.0 * 1024.0)]);
+   end
+   else if ABytes >= 1024 * 1024 then begin
+      Result := Format('%.2f MB', [ABytes / (1024.0 * 1024.0)]);
+   end
+   else if ABytes >= 1024 then begin
+      Result := Format('%.2f KB', [ABytes / 1024.0]);
+   end
+   else begin
+      Result := Format('%d bytes', [ABytes]);
+   end;
+end;
+
+function RequiredSpaceWithMargin(ABytes: Int64): Int64;
+var
+   Margin : Int64;
+begin
+   if ABytes <= 0 then begin
+      Result := 0;
+      Exit;
+   end;
+   Margin := ABytes div 10;
+   if Margin < 1024 * 1024 then begin
+      Margin := 1024 * 1024;
+   end;
+   Result := ABytes + Margin;
+end;
+
+function CheckDestinationReady(const ADirectory: string;
+   ARequiredBytes: Int64): string;
+var
+   FreeAvailable : TLargeInteger;
+   Normalized    : string;
+   ProbeFile     : string;
+   ProbeGuid     : TGUID;
+   RequiredBytes : Int64;
+   TotalBytes    : TLargeInteger;
+   TotalFree     : TLargeInteger;
+   WriteError    : string;
+   Written       : Boolean;
+begin
+   Result := '';
+   if not NormalizeDirectoryPath(ADirectory, Normalized) then begin
+      Result := 'El directorio de destino no existe o no es accesible: ' +
+         ADirectory;
+      Exit;
+   end;
+
+   CreateGUID(ProbeGuid);
+   ProbeFile := TPath.Combine(Normalized,
+      '.firebirdbackups_write_' + GUIDToString(ProbeGuid) + '.tmp');
+   Written := False;
+   WriteError := '';
+   try
+      TFile.WriteAllText(ProbeFile, 'check', TEncoding.ASCII);
+      Written := True;
+   except
+      on E: Exception do begin
+         WriteError := E.Message;
+      end;
+   end;
+   if FileExists(ProbeFile) then begin
+      try
+         TFile.Delete(ProbeFile);
+      except
+         on E: Exception do begin
+            if WriteError = '' then begin
+               WriteError :=
+                  'No se pudo eliminar el archivo de prueba: ' + E.Message;
+            end;
+         end;
+      end;
+   end;
+   if (not Written) or (WriteError <> '') then begin
+      if WriteError = '' then begin
+         WriteError := 'acceso de escritura denegado.';
+      end;
+      Result := 'No se puede escribir en el directorio de destino "' +
+         Normalized + '": ' + WriteError;
+      Exit;
+   end;
+
+   FreeAvailable := 0;
+   TotalBytes := 0;
+   TotalFree := 0;
+   if not GetDiskFreeSpaceEx(PChar(Normalized), FreeAvailable, TotalBytes,
+      @TotalFree) then begin
+      Result := 'No se pudo obtener el espacio libre del directorio de destino: ' +
+         SysErrorMessage(GetLastError);
+      Exit;
+   end;
+   RequiredBytes := RequiredSpaceWithMargin(ARequiredBytes);
+   if (RequiredBytes > 0) and (FreeAvailable < RequiredBytes) then begin
+      Result := Format(
+         'No hay espacio libre suficiente en el destino. Se necesitan %s y hay %s disponibles.',
+         [FormatByteSize(RequiredBytes), FormatByteSize(FreeAvailable)]);
+   end;
+end;
+
+function GetLocalFileSize(const APath: string; out AFileSize: Int64): Boolean;
+var
+   LocalPath : string;
+begin
+   Result := False;
+   AFileSize := 0;
+   LocalPath := APath;
+   if SameText(Copy(LocalPath, 1, Length('localhost:')), 'localhost:') then begin
+      Delete(LocalPath, 1, Length('localhost:'));
+   end;
+   if Trim(LocalPath) = '' then begin
+      Exit;
+   end;
+   try
+      if TFile.Exists(LocalPath) then begin
+         AFileSize := TFile.GetSize(LocalPath);
+         Result := True;
+      end;
+   except
+      AFileSize := 0;
       Result := False;
    end;
 end;
@@ -523,8 +671,8 @@ begin
    end;
    ToolsDirectory := ExtractFileDir(AExecutablePath);
 
-   ProcessResult := RunHiddenProcess(AExecutablePath, CommandLine, EnvironmentBlock,
-      ToolsDirectory);
+   ProcessResult := RunHiddenProcess(AExecutablePath, CommandLine,
+      EnvironmentBlock, ToolsDirectory, CNBackupProcessTimeoutMs);
    Result.ProcessStarted := ProcessResult.ProcessStarted;
    Result.ExitCode := ProcessResult.ExitCode;
    Result.StandardOutput := RedactSecret(ProcessResult.StandardOutput,
@@ -617,7 +765,7 @@ begin
    ToolsDirectory := ExtractFileDir(AExecutablePath);
 
    ProcessResult := RunHiddenProcess(AExecutablePath, CommandLine,
-      EnvironmentBlock, ToolsDirectory);
+      EnvironmentBlock, ToolsDirectory, CNBackupProcessTimeoutMs);
    Result.ProcessStarted := ProcessResult.ProcessStarted;
    Result.ExitCode := ProcessResult.ExitCode;
    Result.StandardOutput := ProcessResult.StandardOutput;
@@ -796,7 +944,7 @@ begin
          QuoteArgument(BuildDatabaseTarget(ADatabasePath));
 
       ProcessResult := RunHiddenProcess(AIsqlPath, CommandLine,
-         EnvironmentBlock, ExtractFileDir(AIsqlPath));
+         EnvironmentBlock, ExtractFileDir(AIsqlPath), CIsqlProcessTimeoutMs);
       Result.ProcessStarted := ProcessResult.ProcessStarted;
       Result.ExitCode := ProcessResult.ExitCode;
       Result.ErrorMessage := ProcessResult.ErrorMessage;

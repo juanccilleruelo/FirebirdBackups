@@ -9,8 +9,9 @@ La aplicación orquesta las utilidades oficiales de Firebird (`gbak` y `nbackup`
 Proyecto en desarrollo activo. La versión actual registra bases, configura y
 ejecuta copias físicas con `nbackup` (manuales y programadas), aplica
 retención, genera bases de datos restauradas y realiza una verificación
-funcional periódica de la última cadena. Las copias lógicas con `gbak` están
-pendientes.
+funcional periódica de la última cadena. Antes de copiar o restaurar comprueba
+el destino y el espacio libre, y aplica timeouts a `nbackup` e `isql`. Las
+copias lógicas con `gbak` están pendientes.
 
 El plan inicial está disponible en [PLAN.md](PLAN.md) y las reglas de trabajo específicas del producto en [`.agents/skills/firebird-backup-manager/SKILL.md`](.agents/skills/firebird-backup-manager/SKILL.md).
 
@@ -209,6 +210,39 @@ disponibles. Si falta alguno de estos requisitos se registra un aviso.
 El detalle completo del criterio y de sus limitaciones está en
 [RESTAURACION.md](RESTAURACION.md).
 
+## Robustez de ejecución
+
+Antes de lanzar una copia se comprueba que el directorio de destino sea
+accesible, admita escritura y tenga espacio libre. El requisito se estima a
+partir del tamaño del archivo `.fdb` registrado, más un margen del 10 % con un
+mínimo de 1 MB. En las incrementales se usa el tamaño de la base completa como
+estimación conservadora. Si no se puede determinar el tamaño de la base o no
+hay espacio suficiente, la copia no se inicia y se registra un error.
+
+Antes de restaurar, tanto de forma manual como en la verificación automática, se
+comprueban el acceso, la escritura y el espacio libre de la carpeta de destino.
+El espacio se estima sumando los archivos `.nbk` de la cadena elegida, con el
+mismo margen. Si la comprobación falla, la restauración no se inicia y se
+registra un error.
+
+Los procesos de `nbackup` tienen un timeout fijo de 2 horas y los de `isql` de
+5 minutos. No existe cancelación manual de procesos. Si se alcanza el timeout,
+el proceso se termina automáticamente, la operación se marca como fallida y se
+registra el error.
+
+No se intenta recuperar ni desbloquear una operación interrumpida o un bloqueo
+de `nbackup`. El error del proceso se registra y la aplicación no modifica la
+base de datos original para resolverlo.
+
+No se realiza una detección específica de carpetas de red o sincronizadas ni de
+la cuota de un servicio de nube. Todos los destinos se tratan igual: se intenta
+comprobar el acceso, la escritura y el espacio que informa el sistema de
+archivos. Si el destino no está disponible o no se puede escribir, se registra
+un error. Cualquier fallo posterior de `nbackup` también se registra.
+
+Estos errores se guardan en el registro de actividad con severidad de error. Las
+notificaciones por correo o por Windows todavía no están implementadas.
+
 ## Registro de actividad
 
 El registro de actividad se muestra en la zona principal de la ventana,
@@ -272,6 +306,8 @@ La interfaz de usuario, la lógica de políticas, la persistencia, la ejecución
 2. Integrar la agenda con el Programador de tareas de Windows o con un servicio.
 3. Añadir una vista previa y una limpieza manual de la retención.
 4. Permitir configurar desde la interfaz el intervalo de verificación.
+5. Añadir notificaciones por correo o por Windows a partir de los errores
+   registrados.
 
 ## Referencias
 

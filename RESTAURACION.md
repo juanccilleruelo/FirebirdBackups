@@ -23,6 +23,11 @@ La carpeta de destino propuesta por defecto es la carpeta de las copias de esa
 base de datos, pero puede cambiarse en el selector. La base generada no se
 registra en el árbol y no se sobrescribe ningún archivo existente.
 
+Antes de ejecutar `nbackup` se comprueba que la carpeta sea accesible, admita
+escritura y tenga espacio libre para la cadena. El requisito se estima sumando
+los archivos `.nbk`, con un margen del 10 % y un mínimo de 1 MB. Si la
+comprobación falla, la restauración no se inicia y se registra un error.
+
 ### Cadena restaurada
 
 - Copia completa: se restaura únicamente su archivo `.nbk`.
@@ -94,15 +99,18 @@ retiradas no se eligen como punto de partida.
    `FirebirdBackupsVerify_DB<id>_AAAAMMDD_HHNNSS_mmm`.
    Por defecto se usa la carpeta temporal de usuario de Windows; si no se puede
    crear allí, se intenta en la carpeta de la aplicación.
-2. Se ejecuta `nbackup -R` en esa carpeta con los archivos de la cadena elegida.
-3. Se comprueba que el proceso termina con código 0 y que la base `.fdb` existe.
-4. Se abre la base restaurada con `isql` usando las credenciales guardadas de la
+2. Se comprueba que la carpeta es accesible, admita escritura y tenga espacio
+   libre para la cadena. El requisito se estima sumando los archivos `.nbk`,
+   con un margen del 10 % y un mínimo de 1 MB.
+3. Se ejecuta `nbackup -R` en esa carpeta con los archivos de la cadena elegida.
+4. Se comprueba que el proceso termina con código 0 y que la base `.fdb` existe.
+5. Se abre la base restaurada con `isql` usando las credenciales guardadas de la
    base original.
-5. Se ejecuta una comprobación funcional sobre todas las tablas de usuario
+6. Se ejecuta una comprobación funcional sobre todas las tablas de usuario
    (`RDB$SYSTEM_FLAG = 0` y `RDB$RELATION_TYPE = 0`). Para cada tabla se intenta
    leer la primera fila; una tabla vacía también debe poder consultarse sin
    error. No se usan recuentos de registros ni se muestran datos de usuario.
-6. Se elimina únicamente la carpeta temporal creada por la verificación.
+7. Se elimina únicamente la carpeta temporal creada por la verificación.
 
 Si cualquiera de los pasos falla, la verificación se marca como fallida y se
 conserva el detalle en la actividad. La base de datos original no se abre ni se
@@ -131,10 +139,13 @@ La verificación automática necesita:
 - credenciales guardadas para la base de datos;
 - `nbackup.exe` e `isql.exe` localizables en la instalación de Firebird;
 - que la última ejecución correcta activa y sus archivos `.nbk` sigan
-  disponibles.
+  disponibles;
+- que haya espacio libre suficiente en la carpeta temporal elegida.
 
-Si falta alguna precondición se registra un aviso con categoría **Verificación**
-y se volverá a intentar en el siguiente intervalo.
+Si faltan el servidor, las credenciales, las herramientas o la cadena se
+registra un aviso con categoría **Verificación** y se volverá a intentar en el
+siguiente intervalo. Si no hay espacio o falla la restauración o la comprobación
+funcional, se registra un error.
 
 ### Cómo revisar los resultados
 
@@ -154,11 +165,18 @@ todas las bases.
 ### Limitaciones conocidas
 
 - El intervalo está fijado en 7 días y no es configurable desde la interfaz.
+- Los timeouts están fijados en 2 horas para `nbackup` y 5 minutos para `isql`.
+  Al agotarse, el proceso se termina automáticamente y se registra un error.
 - Solo se verifica la última cadena activa de cada base de datos.
 - La comprobación no compara datos con la base original ni inserta marcas de
   prueba.
 - La verificación requiere que la aplicación esté abierta y que el servidor
   Firebird funcione. No sustituye a una política de pruebas de restauración
   independiente.
-- No se comprueba el espacio libre antes de iniciar la restauración. Si el
-  proceso no puede completarse, el error se registra en la actividad.
+- La restauración no comienza si no hay espacio suficiente. No se intenta
+  liberar espacio automáticamente.
+- No se intenta recuperar ni desbloquear una restauración interrumpida o un
+  bloqueo de `nbackup`. El error se registra en la actividad.
+- No se detectan de forma específica carpetas sincronizadas o cuotas de nube.
+  Solo se comprueba el acceso, la escritura y el espacio que informa el sistema
+  de archivos.

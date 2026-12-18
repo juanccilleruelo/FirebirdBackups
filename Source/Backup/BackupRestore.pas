@@ -270,7 +270,11 @@ end;
 function ExecuteRestorePlan(const APlan: TRestorePlan;
    const ANbackupPath: string): TBackupRestoreResult;
 var
-   NBackupResult : TNBackupRestoreResult;
+   BackupFileSize   : Int64;
+   DestinationError : string;
+   Index            : Integer;
+   NBackupResult    : TNBackupRestoreResult;
+   RequiredBytes    : Int64;
 begin
    Result := Default(TBackupRestoreResult);
    Result.DatabaseId := APlan.DatabaseId;
@@ -289,6 +293,24 @@ begin
 
    if FileExists(APlan.RestoredDatabasePath) then begin
       Result.ErrorMessage := 'El archivo de destino ya existe.';
+      Exit;
+   end;
+
+   RequiredBytes := 0;
+   for Index := Low(APlan.BackupFiles) to High(APlan.BackupFiles) do begin
+      if not GetLocalFileSize(APlan.BackupFiles[Index], BackupFileSize) or
+         (BackupFileSize <= 0) then begin
+         Result.ErrorMessage :=
+            'No se pudo determinar el tama'#241'o del archivo de copia: ' +
+            APlan.BackupFiles[Index];
+         Exit;
+      end;
+      Inc(RequiredBytes, BackupFileSize);
+   end;
+   DestinationError := CheckDestinationReady(APlan.RestoreDirectory,
+      RequiredBytes);
+   if DestinationError <> '' then begin
+      Result.ErrorMessage := DestinationError;
       Exit;
    end;
 

@@ -29,7 +29,7 @@ type
       const ASchedule: TBackupSchedule; AFrom, ATo: TDateTime);
     procedure LogScheduledSkip(ADatabaseId: Integer;
       const ADatabaseName: string; ALevel: Integer;
-      const AReason: string);
+      const AReason: string; ASeverity: string = CActivitySeverityWarning);
     function TryStartJob(const AJob: TBackupSchedulerJob): Boolean;
   public
     procedure Check(ANow: TDateTime);
@@ -269,10 +269,11 @@ begin
 end;
 
 procedure TBackupScheduler.LogScheduledSkip(ADatabaseId: Integer;
-   const ADatabaseName: string; ALevel: Integer; const AReason: string);
+   const ADatabaseName: string; ALevel: Integer; const AReason: string;
+   ASeverity: string);
 begin
    FConfigurationDatabase.AddActivityLog(ADatabaseId, ADatabaseName,
-      CActivitySeverityWarning, 'schedule',
+      ASeverity, 'schedule',
       'No se pudo ejecutar la copia ' + OperationName(ALevel) +
       ' programada: ' + AReason, '', 0);
 end;
@@ -399,6 +400,7 @@ var
    CredentialError   : string;
    DatabaseReference : TDatabaseReference;
    Destination       : string;
+   DestinationError  : string;
    EnvironmentStatus : TFirebirdEnvironmentStatus;
    JobDatabaseId     : Integer;
    JobDatabaseName   : string;
@@ -409,6 +411,7 @@ var
    NbackupPath       : string;
    Request           : TNBackupRequest;
    Schedule          : TBackupSchedule;
+   SourceSize        : Int64;
    Thread            : TThread;
 begin
    Result := False;
@@ -424,7 +427,8 @@ begin
    Destination := NormalizeDirectory(Schedule.DestinationPath);
    if (Destination = '') or (not TDirectory.Exists(Destination)) then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         AJob.Level, 'el directorio de destino no es v'#225'lido.');
+         AJob.Level, 'el directorio de destino no es v'#225'lido.',
+         CActivitySeverityError);
       Exit;
    end;
 
@@ -471,6 +475,21 @@ begin
          Exit;
       end;
       BaseRunId := BaseRun.RunId;
+   end;
+
+   if (not GetLocalFileSize(DatabaseReference.DatabasePath, SourceSize)) or
+      (SourceSize <= 0) then begin
+      LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
+         AJob.Level,
+         'no se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.',
+         CActivitySeverityError);
+      Exit;
+   end;
+   DestinationError := CheckDestinationReady(Destination, SourceSize);
+   if DestinationError <> '' then begin
+      LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
+         AJob.Level, DestinationError, CActivitySeverityError);
+      Exit;
    end;
 
    Request.DatabaseId := AJob.DatabaseId;

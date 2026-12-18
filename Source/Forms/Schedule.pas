@@ -25,7 +25,8 @@ type
     function EnsureCredentials(out ACredential: TFirebirdCredential): Boolean;
     function GetDestinationPath(out ADestinationPath: string): Boolean;
     procedure LoadSchedule;
-    procedure LogNotExecuted(ALevel: Integer; const AReason: string);
+    procedure LogNotExecuted(ALevel: Integer; const AReason: string;
+      ASeverity: string = CActivitySeverityWarning);
     procedure PopulateWeekdays;
     function SaveSchedule: Boolean;
     procedure SetBackupRunning(ARunning: Boolean);
@@ -243,9 +244,11 @@ var
    BaseRun           : TBackupRunReference;
    CleanupResult     : TRetentionCleanupResult;
    Credential        : TFirebirdCredential;
+   DestinationError  : string;
    DestinationPath   : string;
    EnvironmentStatus : TFirebirdEnvironmentStatus;
    Request           : TNBackupRequest;
+   SourceSize        : Int64;
    Thread            : TThread;
 begin
    if FBackupRunning then begin
@@ -260,7 +263,7 @@ begin
    DestinationPath := NormalizeDirectory(DestinationPath);
    if not TDirectory.Exists(DestinationPath) then begin
       LogNotExecuted(ALevel,
-         'el directorio de destino no existe.');
+         'el directorio de destino no existe.', CActivitySeverityError);
       ShowError('El directorio de destino no existe. Revise la ruta antes de ejecutar la copia.');
       Exit;
    end;
@@ -288,6 +291,20 @@ begin
             'Ejecute primero una copia completa antes de lanzar una incremental.');
          Exit;
       end;
+   end;
+
+   if (not GetLocalFileSize(FDatabasePath, SourceSize)) or (SourceSize <= 0) then begin
+      LogNotExecuted(ALevel,
+         'no se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.',
+         CActivitySeverityError);
+      ShowError('No se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.');
+      Exit;
+   end;
+   DestinationError := CheckDestinationReady(DestinationPath, SourceSize);
+   if DestinationError <> '' then begin
+      LogNotExecuted(ALevel, DestinationError, CActivitySeverityError);
+      ShowError(DestinationError);
+      Exit;
    end;
 
    if not EnsureCredentials(Credential) then begin
@@ -449,14 +466,14 @@ begin
 end;
 
 procedure TScheduleForm.LogNotExecuted(ALevel: Integer;
-   const AReason: string);
+   const AReason: string; ASeverity: string);
 begin
    if FConfigurationDatabase = nil then begin
       Exit;
    end;
    try
       FConfigurationDatabase.AddActivityLog(FDatabaseId, FDatabaseName,
-         CActivitySeverityWarning, 'backup',
+         ASeverity, 'backup',
          'Copia ' + OperationName(ALevel) + ' no ejecutada: ' + AReason,
          '', 0);
    except
