@@ -76,6 +76,17 @@ Cada base dispone de una agenda con:
 - Copia incremental diaria, con hora.
 - Directorio de destino y número de cadenas completas a conservar.
 
+En el árbol de bases, cada entrada muestra un tick verde cuando su agenda está
+activa y un aspa gris cuando está inactiva.
+
+Los nodos de copia no muestran tick; solo el nodo de la base refleja el estado
+de su agenda.
+
+Cada copia correcta se añade como nodo hijo de su base de datos, con su tipo y
+fecha. Las copias incrementales se muestran como hijos de su copia completa.
+Las copias retiradas por la retención permanecen en el árbol con la marca
+«retirada»; las copias fallidas no se añaden.
+
 El planificador interno se ejecuta mientras FirebirdBackups está abierto. No se
 integra todavía con el Programador de tareas de Windows ni con un servicio.
 Si la aplicación estaba cerrada cuando llegó una hora programada, la ejecución
@@ -99,9 +110,16 @@ Windows, no en la base SQLite. La ventana de credenciales permite:
 - **Windows**: autenticación integrada `Win_Sspi`. El servidor debe tenerla
   habilitada.
 
+En el tipo **Servidor**, el botón **Mostrar/Ocultar** permite ver la contraseña
+que se está escribiendo; la contraseña guardada no se recupera ni se muestra en
+la ventana.
+
 El botón **Comprobar conexión** valida las credenciales actuales con `isql`
 antes de guardarlas. Los resultados correctos y fallidos se muestran en la
 ventana y se registran en el historial de actividad.
+
+Los errores de validación y de comprobación de la conexión se muestran en la
+propia ventana, debajo de los campos, sin abrir cuadros de diálogo.
 
 ## Retención
 
@@ -120,6 +138,15 @@ registro se actualiza automáticamente. Cada entrada muestra fecha, tarea,
 resultado y mensaje; al seleccionarla se ve el detalle. El menú
 **Backups > Ver registro...** sigue disponible para abrir el registro global
 de todas las bases.
+
+El separador horizontal entre la lista y el detalle permite arrastrarlo hacia
+arriba para ampliar el área de detalle y leer mejor los mensajes de error o de
+éxito de la entrada seleccionada.
+
+Al eliminar una base de datos del registro se eliminan también su
+programación, sus credenciales guardadas, su historial de ejecuciones y todas
+sus entradas en el registro de actividad. Los archivos de copia y la base de
+datos no se borran.
 
 - Verde: copia, conexión o limpieza completada correctamente.
 - Naranja: avisos o tareas que requieren atención, como ejecuciones perdidas u

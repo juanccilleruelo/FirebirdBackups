@@ -259,6 +259,33 @@ begin
    Result := StringReplace(AText, ASecret, '********', [rfReplaceAll]);
 end;
 
+function RemoveTemporaryScriptDiagnostics(const AText: string): string;
+var
+   Index    : Integer;
+   LineText : string;
+   Lines    : TStringList;
+begin
+   Result := AText;
+   if AText = '' then begin
+      Exit;
+   end;
+
+   Lines := TStringList.Create;
+   try
+      Lines.Text := AText;
+      for Index := Lines.Count - 1 downto 0 do begin
+         LineText := Lines[Index];
+         if (Pos('After line', LineText) > 0) and
+            (Pos('fbcheck_', LineText) > 0) then begin
+            Lines.Delete(Index);
+         end;
+      end;
+      Result := Trim(Lines.Text);
+   finally
+      Lines.Free;
+   end;
+end;
+
 function RunHiddenProcess(const AExecutablePath, ACommandLine,
    AEnvironmentBlock, AWorkingDirectory: string): TProcessRunResult;
 var
@@ -646,6 +673,7 @@ begin
          OutputText := OutputText + Trim(ProcessResult.StandardOutput);
       end;
       OutputText := RedactSecret(OutputText, ACredential.Password);
+      OutputText := RemoveTemporaryScriptDiagnostics(OutputText);
       Result.Output := OutputText;
 
       if not Result.ProcessStarted then begin

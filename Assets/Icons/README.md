@@ -19,6 +19,12 @@ from Fugue Icons; see `ATTRIBUTIONS.md`.
 The server-status card uses `server-running-32.png` and
 `server-not-running-32.png`.
 
+The database tree uses `schedule-active-16.png` and
+`schedule-inactive-16.png` for the root-node schedule state. They derive from
+the Fugue Icons `tick.png` and `cross.png`; the inactive icon is a grayscale
+recolor of the cross. Both are embedded in the `DatabaseStateImages` image list
+in `Source/Forms/Main.dfm`.
+
 `FirebirdBackups.rc` compiles to `FirebirdBackupsIcon.res`, which is linked by
 the DPR for the application icon. If `FirebirdBackups-v2.ico` changes, rebuild
 that resource file with `brcc32` before rebuilding the Delphi project.

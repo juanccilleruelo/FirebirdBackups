@@ -22,6 +22,7 @@ type
     BackupFilePath  : string;
     StartedAt       : TDateTime;
     FinishedAt      : TDateTime;
+    RetiredAt       : TDateTime;
   end;
 
   TBackupRunInfos = array of TBackupRunInfo;
@@ -80,6 +81,7 @@ type
     function DeleteDatabase(ADatabaseId: Integer): Boolean;
     function GetActivityLogEntries(ALimit: Integer;
       ADatabaseId: Integer = 0): TActivityLogEntries;
+    function GetBackupHistorySignature: string;
     function GetBackupSchedule(ADatabaseId: Integer): TBackupSchedule;
     function GetDatabaseById(ADatabaseId: Integer;
       out ADatabaseReference: TDatabaseReference): Boolean;
@@ -88,7 +90,8 @@ type
       out ARun: TBackupRunReference): Boolean;
     function GetLatestActivityLogId: Integer;
     function GetSchedulerLastCheckedAt(out ADateTime: TDateTime): Boolean;
-    function GetSuccessfulBackupRuns(ADatabaseId: Integer): TBackupRunInfos;
+    function GetSuccessfulBackupRuns(ADatabaseId: Integer;
+      AIncludeRetired: Boolean = False): TBackupRunInfos;
     procedure Initialize;
     procedure RetireBackupRuns(const ARunIds: array of Integer);
     procedure SaveBackupSchedule(const ASchedule: TBackupSchedule);
@@ -439,10 +442,27 @@ begin
    Query := TFDQuery.Create(nil);
    try
       Query.Connection := FConnection;
-      Query.SQL.Text := 'DELETE FROM DATABASES WHERE DB_ID = :prmDB_ID';
-      Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
-      Query.ExecSQL;
-      Result := Query.RowsAffected = 1;
+      FConnection.StartTransaction;
+      try
+         Query.SQL.Text :=
+            'DELETE FROM ACTIVITY_LOG WHERE DB_ID = :prmDB_ID';
+         Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+         Query.ExecSQL;
+
+         Query.SQL.Text := 'DELETE FROM DATABASES WHERE DB_ID = :prmDB_ID';
+         Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+         Query.ExecSQL;
+         Result := Query.RowsAffected = 1;
+         if Result then begin
+            FConnection.Commit;
+         end
+         else begin
+            FConnection.Rollback;
+         end;
+      except
+         FConnection.Rollback;
+         raise;
+      end;
    finally
       Query.Free;
    end;
@@ -705,25 +725,61 @@ begin
    end;
 end;
 
-function TConfigurationDatabase.GetSuccessfulBackupRuns(
-   ADatabaseId: Integer): TBackupRunInfos;
+function TConfigurationDatabase.GetBackupHistorySignature: string;
 var
-   Index      : Integer;
-   Query      : TFDQuery;
-   StartedAt  : TDateTime;
-   FinishedAt : TDateTime;
+   LatestRunId  : Integer;
+   Query        : TFDQuery;
+   RetiredCount : Integer;
+   SuccessCount : Integer;
+begin
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT COUNT(*) AS SUCCESS_COUNT, ' +
+         '       COALESCE(MAX(RUN_ID), 0) AS LATEST_RUN_ID, ' +
+         '       COALESCE(SUM(CASE WHEN RETIRED_AT IS NOT NULL THEN 1 ELSE 0 END), 0) ' +
+         '          AS RETIRED_COUNT ' +
+         'FROM   BACKUP_RUNS ' +
+         'WHERE  OUTCOME = ' + #39'success'#39;
+      Query.Open;
+      SuccessCount := Query.FieldByName('SUCCESS_COUNT').AsInteger;
+      LatestRunId := Query.FieldByName('LATEST_RUN_ID').AsInteger;
+      RetiredCount := Query.FieldByName('RETIRED_COUNT').AsInteger;
+      Result := Format('%d:%d:%d',
+         [LatestRunId, SuccessCount, RetiredCount]);
+   finally
+      Query.Free;
+   end;
+end;
+
+function TConfigurationDatabase.GetSuccessfulBackupRuns(
+   ADatabaseId: Integer; AIncludeRetired: Boolean): TBackupRunInfos;
+var
+   Index         : Integer;
+   Query         : TFDQuery;
+   RetiredAt     : TDateTime;
+   RetiredFilter : string;
+   StartedAt     : TDateTime;
+   FinishedAt    : TDateTime;
 begin
    SetLength(Result, 0);
    Query := TFDQuery.Create(nil);
    try
       Query.Connection := FConnection;
+      if AIncludeRetired then begin
+         RetiredFilter := '';
+      end
+      else begin
+         RetiredFilter := '   AND RETIRED_AT IS NULL ';
+      end;
       Query.SQL.Text :=
          'SELECT RUN_ID, BACKUP_LEVEL, CHAIN_BASE_RUN_ID, DESTINATION_PATH, ' +
-         '       BACKUP_FILE_PATH, STARTED_AT, FINISHED_AT ' +
+         '       BACKUP_FILE_PATH, STARTED_AT, FINISHED_AT, RETIRED_AT ' +
          'FROM   BACKUP_RUNS ' +
          'WHERE  DB_ID = :prmDB_ID AND OUTCOME = ' + #39'success'#39 +
-         '   AND RETIRED_AT IS NULL ' +
-         'ORDER BY RUN_ID';
+         RetiredFilter +
+         ' ORDER BY RUN_ID';
       Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
       Query.Open;
       while not Query.Eof do begin
@@ -757,6 +813,14 @@ begin
          end
          else begin
             Result[Index].FinishedAt := 0;
+         end;
+         if (not Query.FieldByName('RETIRED_AT').IsNull) and
+            ParseStoredDateTime(Query.FieldByName('RETIRED_AT').AsString,
+               RetiredAt) then begin
+            Result[Index].RetiredAt := RetiredAt;
+         end
+         else begin
+            Result[Index].RetiredAt := 0;
          end;
          Query.Next;
       end;

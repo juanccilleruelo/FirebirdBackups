@@ -22,6 +22,7 @@ type
     procedure UpdateDetail;
   public
     procedure Initialize(AConfigurationDatabase: TConfigurationDatabase);
+    procedure RefreshView;
   published
     ListPanel: TPanel;
     ActivityListView: TListView;
@@ -106,6 +107,13 @@ begin
    FLastLoadedLogId := 0;
    FLoaded := False;
    FSelectedLogId := 0;
+end;
+
+procedure TActivityLogForm.RefreshView;
+begin
+   if FConfigurationDatabase <> nil then begin
+      ReloadEntries(True);
+   end;
 end;
 
 procedure TActivityLogForm.ActivityLogFormShow(Sender: TObject);

@@ -28,19 +28,26 @@ type
     FActivityLogLoadedDatabaseId: Integer;
     FActivityLogSelectedId: Integer;
     FBackupScheduler: TBackupScheduler;
+    FBackupHistorySignature: string;
     FConfigurationDatabase: TConfigurationDatabase;
     FLoadingDatabases: Boolean;
     FServerRunning: Boolean;
     procedure AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
+    function CanDeleteDatabase(ADatabaseId: Integer): Boolean;
     procedure DeleteDatabaseNode(ANode: TTreeNode);
     procedure EditDatabaseSchedule(ANode: TTreeNode);
     function GetDatabaseNodeId(ANode: TTreeNode): Integer;
+    function GetRootDatabaseNode(ANode: TTreeNode): TTreeNode;
     function GetSelectedDatabaseId: Integer;
     function GetSelectedDatabaseName: string;
     procedure LoadDatabaseNodes;
     procedure ReloadActivityLog(AForce: Boolean);
+    procedure RefreshBackupNodes;
+    procedure SyncBackupRunNodes(ADatabaseNode: TTreeNode);
+    procedure UpdateBackupNode(ANode: TTreeNode; const ARun: TBackupRunInfo);
     procedure UpdateActivityLogDetail;
     procedure UpdateBackupProgress;
+    procedure UpdateDatabaseNodeState(ANode: TTreeNode);
     procedure UpdateFirebirdServerStatus;
     procedure UpdateSelectedDatabaseStatus;
   public
@@ -58,6 +65,7 @@ type
     DatabasePanel: TPanel;
     DatabaseToolBar: TToolBar;
     AddDatabaseToolButton: TToolButton;
+    DatabaseStateImages: TImageList;
     DatabaseTreeView: TTreeView;
     DatabaseStatusBar: TStatusBar;
     DatabaseSplitter: TSplitter;
@@ -77,6 +85,7 @@ type
     LogHeaderLabel: TLabel;
     LogListView: TListView;
     LogDetailPanel: TPanel;
+    LogDetailSplitter: TSplitter;
     LogDetailLabel: TLabel;
     LogDetailMemo: TMemo;
     BackupProgressPanel: TPanel;
@@ -126,13 +135,18 @@ uses
    Schedule,
    FirebirdServerDetection,
    FirebirdCredentials,
+   System.Generics.Collections,
    System.IOUtils,
    System.SysUtils,
    Vcl.Graphics,
-   Vcl.Imaging.pngimage,
+   Vcl.Imaging.pngimage, { Registers PNG support for images stored in the DFM. }
    Winapi.Windows;
 
 {$R *.dfm}
+
+const
+   CActiveStateImageIndex = 0;
+   CInactiveStateImageIndex = 1;
 
 function ActivityCategoryName(const ACategory: string): string;
 begin
@@ -189,6 +203,31 @@ begin
    end;
 end;
 
+function BackupRunNodeText(const ARun: TBackupRunInfo): string;
+var
+   RunTime : TDateTime;
+begin
+   if ARun.BackupLevel = 0 then begin
+      Result := 'Completa';
+   end
+   else begin
+      Result := 'Incremental';
+   end;
+   RunTime := ARun.StartedAt;
+   if RunTime <= 0 then begin
+      RunTime := ARun.FinishedAt;
+   end;
+   if RunTime > 0 then begin
+      Result := Result + ' - ' + FormatDateTime('dd/mm/yyyy hh:nn', RunTime);
+   end
+   else begin
+      Result := Result + ' - fecha desconocida';
+   end;
+   if ARun.RetiredAt > 0 then begin
+      Result := Result + ' (retirada)';
+   end;
+end;
+
 procedure TMainForm.AddDatabaseToolButtonClick(Sender: TObject);
 var
    DatabasePath : string;
@@ -217,6 +256,8 @@ begin
    Node := DatabaseTreeView.Items.Add(nil, ADatabaseReference.DisplayName);
    { Store the DB_ID in the node data so edit/delete actions can address the registration. }
    Node.Data := Pointer(NativeInt(ADatabaseReference.DatabaseId));
+   UpdateDatabaseNodeState(Node);
+   SyncBackupRunNodes(Node);
    DatabaseStatusBar.SimpleText := ADatabaseReference.DatabasePath;
 end;
 
@@ -295,6 +336,7 @@ end;
 procedure TMainForm.ActivityLogTimerTimer(Sender: TObject);
 begin
    ReloadActivityLog(False);
+   RefreshBackupNodes;
 end;
 
 procedure TMainForm.DatabaseTreeViewChange(Sender: TObject; Node: TTreeNode);
@@ -358,6 +400,16 @@ begin
    end;
 end;
 
+function TMainForm.CanDeleteDatabase(ADatabaseId: Integer): Boolean;
+begin
+   Result := not IsDatabaseBackupRunning(ADatabaseId);
+   if not Result then begin
+      MessageBox(Handle,
+         PChar('No se puede eliminar la base de datos mientras hay una copia en curso.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+   end;
+end;
+
 procedure TMainForm.DeleteDatabaseNode(ANode: TTreeNode);
 var
    DatabaseId  : Integer;
@@ -367,16 +419,23 @@ begin
    if DatabaseId <= 0 then begin
       Exit;
    end;
+   if not CanDeleteDatabase(DatabaseId) then begin
+      Exit;
+   end;
 
    MessageText := Format(
       #191'Eliminar la entrada "%s" del registro de copias de seguridad?' + sLineBreak +
       sLineBreak +
-      'Solo se eliminar'#225' esta entrada del registro de bases de datos de FirebirdBackups. ' +
-      'Ni los archivos de copia de seguridad ni el archivo de la base de datos ser'#225'n ' +
-      'eliminados ni modificados en absoluto.',
+      'Se eliminar'#225'n tambi'#233'n su programaci'#243'n, sus credenciales guardadas, su ' +
+      'historial de ejecuciones y su registro de actividad. Ni los archivos de copia de ' +
+      'seguridad ni el archivo de la base de datos ser'#225'n eliminados ni modificados ' +
+      'en absoluto.',
       [ANode.Text]);
    if MessageBox(Handle, PChar(MessageText), 'FirebirdBackups',
       MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
+      Exit;
+   end;
+   if not CanDeleteDatabase(DatabaseId) then begin
       Exit;
    end;
 
@@ -391,6 +450,9 @@ begin
          'FirebirdBackups', MB_OK or MB_ICONWARNING);
    end;
    LoadDatabaseNodes;
+   if FActivityLogForm <> nil then begin
+      FActivityLogForm.RefreshView;
+   end;
 end;
 
 procedure TMainForm.EditDatabaseSchedule(ANode: TTreeNode);
@@ -415,6 +477,8 @@ begin
    finally
       ScheduleForm.Free;
    end;
+   UpdateDatabaseNodeState(ANode);
+   RefreshBackupNodes;
 end;
 
 procedure TMainForm.EditScheduleMenuItemClick(Sender: TObject);
@@ -441,11 +505,19 @@ begin
    Result := Integer(NativeInt(ANode.Data));
 end;
 
+function TMainForm.GetRootDatabaseNode(ANode: TTreeNode): TTreeNode;
+begin
+   Result := ANode;
+   while (Result <> nil) and (Result.Parent <> nil) do begin
+      Result := Result.Parent;
+   end;
+end;
+
 function TMainForm.GetSelectedDatabaseId: Integer;
 var
    Node : TTreeNode;
 begin
-   Node := DatabaseTreeView.Selected;
+   Node := GetRootDatabaseNode(DatabaseTreeView.Selected);
    if (Node <> nil) and (Node.Level = 0) then begin
       Result := GetDatabaseNodeId(Node);
    end
@@ -458,7 +530,7 @@ function TMainForm.GetSelectedDatabaseName: string;
 var
    Node : TTreeNode;
 begin
-   Node := DatabaseTreeView.Selected;
+   Node := GetRootDatabaseNode(DatabaseTreeView.Selected);
    if (Node <> nil) and (Node.Level = 0) then begin
       Result := Node.Text;
    end
@@ -523,8 +595,133 @@ begin
       FLoadingDatabases := False;
    end;
 
+   FBackupHistorySignature :=
+      FConfigurationDatabase.GetBackupHistorySignature;
    UpdateSelectedDatabaseStatus;
    ReloadActivityLog(True);
+end;
+
+procedure TMainForm.UpdateBackupNode(ANode: TTreeNode;
+   const ARun: TBackupRunInfo);
+begin
+   ANode.Text := BackupRunNodeText(ARun);
+   ANode.ImageIndex := -1;
+   ANode.SelectedIndex := -1;
+end;
+
+procedure TMainForm.RefreshBackupNodes;
+var
+   Node      : TTreeNode;
+   Signature : string;
+begin
+   if (FConfigurationDatabase = nil) or FLoadingDatabases then begin
+      Exit;
+   end;
+
+   Signature := FConfigurationDatabase.GetBackupHistorySignature;
+   if Signature = FBackupHistorySignature then begin
+      Exit;
+   end;
+
+   DatabaseTreeView.Items.BeginUpdate;
+   try
+      Node := DatabaseTreeView.Items.GetFirstNode;
+      while Node <> nil do begin
+         if Node.Level = 0 then begin
+            SyncBackupRunNodes(Node);
+         end;
+         Node := Node.GetNextSibling;
+      end;
+   finally
+      DatabaseTreeView.Items.EndUpdate;
+   end;
+   FBackupHistorySignature := Signature;
+end;
+
+procedure TMainForm.SyncBackupRunNodes(ADatabaseNode: TTreeNode);
+var
+   BaseNode   : TTreeNode;
+   ChildNode  : TTreeNode;
+   DatabaseId : Integer;
+   Existing   : TDictionary<Integer, TTreeNode>;
+   FullNode   : TTreeNode;
+   Index      : Integer;
+   Run        : TBackupRunInfo;
+   Runs       : TBackupRunInfos;
+
+   procedure CollectExistingNodes(AParent: TTreeNode);
+   var
+      Node      : TTreeNode;
+      NodeRunId : Integer;
+   begin
+      Node := AParent.GetFirstChild;
+      while Node <> nil do begin
+         NodeRunId := Integer(NativeInt(Node.Data));
+         if NodeRunId > 0 then begin
+            Existing.AddOrSetValue(NodeRunId, Node);
+            CollectExistingNodes(Node);
+         end;
+         Node := Node.GetNextSibling;
+      end;
+   end;
+begin
+   if (ADatabaseNode = nil) or (ADatabaseNode.Level <> 0) or
+      (FConfigurationDatabase = nil) then begin
+      Exit;
+   end;
+
+   DatabaseId := GetDatabaseNodeId(ADatabaseNode);
+   if DatabaseId <= 0 then begin
+      Exit;
+   end;
+
+   Existing := TDictionary<Integer, TTreeNode>.Create;
+   try
+      CollectExistingNodes(ADatabaseNode);
+
+      Runs := FConfigurationDatabase.GetSuccessfulBackupRuns(DatabaseId, True);
+
+      for Index := Low(Runs) to High(Runs) do begin
+         Run := Runs[Index];
+         if Run.BackupLevel = 0 then begin
+            if Existing.TryGetValue(Run.RunId, FullNode) then begin
+               UpdateBackupNode(FullNode, Run);
+            end
+            else begin
+               FullNode := DatabaseTreeView.Items.AddChild(ADatabaseNode,
+                  BackupRunNodeText(Run));
+               FullNode.Data := Pointer(NativeInt(Run.RunId));
+               UpdateBackupNode(FullNode, Run);
+               Existing.Add(Run.RunId, FullNode);
+            end;
+         end;
+      end;
+
+      for Index := Low(Runs) to High(Runs) do begin
+         Run := Runs[Index];
+         if Run.BackupLevel <> 0 then begin
+            if Existing.TryGetValue(Run.RunId, ChildNode) then begin
+               UpdateBackupNode(ChildNode, Run);
+            end
+            else begin
+               BaseNode := nil;
+               if Run.ChainBaseRunId > 0 then begin
+                  Existing.TryGetValue(Run.ChainBaseRunId, BaseNode);
+               end;
+               if (BaseNode = nil) or (BaseNode.Level <> 1) then begin
+                  BaseNode := ADatabaseNode;
+               end;
+               ChildNode := DatabaseTreeView.Items.AddChild(BaseNode,
+                  BackupRunNodeText(Run));
+               ChildNode.Data := Pointer(NativeInt(Run.RunId));
+               UpdateBackupNode(ChildNode, Run);
+               Existing.Add(Run.RunId, ChildNode);
+            end;
+         end;
+      end;
+   finally
+      Existing.Free;
+   end;
 end;
 
 procedure TMainForm.MainFormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -709,6 +906,28 @@ begin
    end;
    BackupProgressBar.Position := Progress.Percent;
    BackupProgressPanel.Visible := True;
+end;
+
+procedure TMainForm.UpdateDatabaseNodeState(ANode: TTreeNode);
+var
+   ImageIndex : Integer;
+   Schedule   : TBackupSchedule;
+begin
+   if (ANode = nil) or (ANode.Level <> 0) or
+      (FConfigurationDatabase = nil) then begin
+      Exit;
+   end;
+
+   Schedule := FConfigurationDatabase.GetBackupSchedule(
+      GetDatabaseNodeId(ANode));
+   if Schedule.Active then begin
+      ImageIndex := CActiveStateImageIndex;
+   end
+   else begin
+      ImageIndex := CInactiveStateImageIndex;
+   end;
+   ANode.ImageIndex := ImageIndex;
+   ANode.SelectedIndex := ImageIndex;
 end;
 
 procedure TMainForm.UpdateFirebirdServerStatus;

@@ -68,11 +68,21 @@ object CredentialsForm: TCredentialsForm
   object PasswordEdit: TEdit
     Left = 16
     Top = 168
-    Width = 528
+    Width = 430
     Height = 23
     PasswordChar = '*'
     TabOrder = 2
     OnChange = CredentialEditChange
+  end
+  object ShowPasswordButton: TButton
+    Left = 454
+    Top = 167
+    Width = 90
+    Height = 25
+    Caption = 'Mostrar'
+    TabOrder = 3
+    Visible = False
+    OnClick = ShowPasswordButtonClick
   end
   object PasswordFileLabel: TLabel
     Left = 16
@@ -86,7 +96,7 @@ object CredentialsForm: TCredentialsForm
     Top = 168
     Width = 430
     Height = 23
-    TabOrder = 3
+    TabOrder = 4
     OnChange = CredentialEditChange
   end
   object BrowsePasswordFileButton: TButton
@@ -95,7 +105,7 @@ object CredentialsForm: TCredentialsForm
     Width = 90
     Height = 25
     Caption = 'Examinar...'
-    TabOrder = 4
+    TabOrder = 5
     OnClick = BrowsePasswordFileButtonClick
   end
   object InfoLabel: TLabel
@@ -115,9 +125,9 @@ object CredentialsForm: TCredentialsForm
   end
   object ConnectionStatusLabel: TLabel
     Left = 16
-    Top = 250
+    Top = 198
     Width = 528
-    Height = 40
+    Height = 96
     AutoSize = False
     Caption = ''
     Font.Charset = DEFAULT_CHARSET
@@ -126,6 +136,7 @@ object CredentialsForm: TCredentialsForm
     Font.Name = 'Segoe UI'
     Font.Style = []
     ParentFont = False
+    Visible = False
     WordWrap = True
   end
   object DeleteButton: TButton
@@ -134,7 +145,7 @@ object CredentialsForm: TCredentialsForm
     Width = 84
     Height = 27
     Caption = 'Eliminar'
-    TabOrder = 7
+    TabOrder = 8
     OnClick = DeleteButtonClick
   end
   object ConnectionCheckButton: TButton
@@ -143,7 +154,7 @@ object CredentialsForm: TCredentialsForm
     Width = 140
     Height = 27
     Caption = 'Comprobar conexi'#243'n'
-    TabOrder = 5
+    TabOrder = 6
     OnClick = ConnectionCheckButtonClick
   end
   object SaveButton: TButton
@@ -153,7 +164,7 @@ object CredentialsForm: TCredentialsForm
     Height = 27
     Caption = 'Guardar'
     Default = True
-    TabOrder = 6
+    TabOrder = 7
     OnClick = SaveButtonClick
   end
   object CancelButton: TButton
@@ -164,7 +175,7 @@ object CredentialsForm: TCredentialsForm
     Caption = 'Cancelar'
     Cancel = True
     ModalResult = 2
-    TabOrder = 8
+    TabOrder = 9
   end
   object PasswordFileDialog: TOpenDialog
     Filter = 'Archivos de texto (*.txt)|*.txt|Todos los archivos (*.*)|*.*'

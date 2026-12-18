@@ -8,6 +8,7 @@ uses
    Vcl.Controls,
    Vcl.Dialogs,
    Vcl.Forms,
+   Vcl.Graphics,
    Vcl.StdCtrls;
 
 type
@@ -23,6 +24,8 @@ type
       out AErrorMessage: string): Boolean;
     procedure LoadCredential;
     procedure LogConnectionCheck(ASuccess: Boolean; const ADetail: string);
+    procedure SetPasswordVisible(AVisible: Boolean);
+    procedure ShowStatusMessage(const AMessage: string; AColor: TColor);
     procedure UpdateAuthFields;
   public
     procedure Initialize(AConfigurationDatabase: TConfigurationDatabase;
@@ -35,6 +38,7 @@ type
     UserNameEdit: TEdit;
     PasswordLabel: TLabel;
     PasswordEdit: TEdit;
+    ShowPasswordButton: TButton;
     PasswordFileLabel: TLabel;
     PasswordFileEdit: TEdit;
     BrowsePasswordFileButton: TButton;
@@ -51,6 +55,7 @@ type
     procedure CredentialEditChange(Sender: TObject);
     procedure DeleteButtonClick(Sender: TObject);
     procedure SaveButtonClick(Sender: TObject);
+    procedure ShowPasswordButtonClick(Sender: TObject);
   end;
 
 implementation
@@ -60,7 +65,6 @@ uses
    NBackupExecutor,
    System.IOUtils,
    System.SysUtils,
-   Vcl.Graphics,
    Winapi.Windows;
 
 {$R *.dfm}
@@ -141,6 +145,17 @@ procedure TCredentialsForm.ClearConnectionStatus;
 begin
    ConnectionStatusLabel.Caption := '';
    ConnectionStatusLabel.Font.Color := clGrayText;
+   ConnectionStatusLabel.Visible := False;
+   InfoLabel.Visible := True;
+end;
+
+procedure TCredentialsForm.ShowStatusMessage(const AMessage: string;
+   AColor: TColor);
+begin
+   InfoLabel.Visible := False;
+   ConnectionStatusLabel.Caption := AMessage;
+   ConnectionStatusLabel.Font.Color := AColor;
+   ConnectionStatusLabel.Visible := True;
 end;
 
 procedure TCredentialsForm.ConnectionCheckButtonClick(Sender: TObject);
@@ -155,10 +170,7 @@ begin
    BuildCredential(Credential);
    if not ValidateFirebirdCredential(Credential, ErrorMessage) then begin
       ClearConnectionStatus;
-      ConnectionStatusLabel.Font.Color := clRed;
-      ConnectionStatusLabel.Caption := ErrorMessage;
-      MessageBox(Handle, PChar(ErrorMessage), CFirebirdBackupsCaption,
-         MB_OK or MB_ICONERROR);
+      ShowStatusMessage(ErrorMessage, clRed);
       Exit;
    end;
 
@@ -166,11 +178,8 @@ begin
    if EnvironmentStatus.ServerState <> fssRunning then begin
       ResultText := 'El servidor Firebird no est'#225' en ejecuci'#243'n.';
       ClearConnectionStatus;
-      ConnectionStatusLabel.Font.Color := clRed;
-      ConnectionStatusLabel.Caption := ResultText;
+      ShowStatusMessage(ResultText, clRed);
       LogConnectionCheck(False, ResultText);
-      MessageBox(Handle, PChar(ResultText), CFirebirdBackupsCaption,
-         MB_OK or MB_ICONERROR);
       Exit;
    end;
    if (not EnvironmentStatus.IsqlInstalled) or
@@ -178,11 +187,8 @@ begin
       ResultText :=
          'No se encontr'#243' isql.exe en la instalaci'#243'n local de Firebird.';
       ClearConnectionStatus;
-      ConnectionStatusLabel.Font.Color := clRed;
-      ConnectionStatusLabel.Caption := ResultText;
+      ShowStatusMessage(ResultText, clRed);
       LogConnectionCheck(False, ResultText);
-      MessageBox(Handle, PChar(ResultText), CFirebirdBackupsCaption,
-         MB_OK or MB_ICONERROR);
       Exit;
    end;
 
@@ -196,8 +202,8 @@ begin
 
    if CheckResult.Success then begin
       Detail := CheckResult.Output;
-      ConnectionStatusLabel.Font.Color := clGreen;
-      ConnectionStatusLabel.Caption := 'Conexi'#243'n correcta.';
+      ClearConnectionStatus;
+      ShowStatusMessage('Conexi'#243'n correcta.', clGreen);
       LogConnectionCheck(True, Detail);
    end
    else begin
@@ -211,11 +217,9 @@ begin
       if Detail = '' then begin
          Detail := 'No se pudo comprobar la conexi'#243'n.';
       end;
-      ConnectionStatusLabel.Font.Color := clRed;
-      ConnectionStatusLabel.Caption := Detail;
+      ClearConnectionStatus;
+      ShowStatusMessage(Detail, clRed);
       LogConnectionCheck(False, Detail);
-      MessageBox(Handle, PChar(Detail), CFirebirdBackupsCaption,
-         MB_OK or MB_ICONERROR);
    end;
 end;
 
@@ -247,7 +251,7 @@ begin
    PasswordFileEdit.Text := '';
    UpdateAuthFields;
    ClearConnectionStatus;
-   ConnectionStatusLabel.Caption := 'Credenciales eliminadas.';
+   ShowStatusMessage('Credenciales eliminadas.', clGrayText);
    ActiveControl := UserNameEdit;
 end;
 
@@ -282,8 +286,7 @@ begin
       UserNameEdit.Text := Credential.UserName;
       PasswordFileEdit.Text := Credential.PasswordFile;
       UpdateAuthFields;
-      ConnectionStatusLabel.Font.Color := clGrayText;
-      ConnectionStatusLabel.Caption := 'Hay credenciales guardadas.';
+      ShowStatusMessage('Hay credenciales guardadas.', clGrayText);
       case Credential.AuthType of
          fatServer: ActiveControl := PasswordEdit;
          fatFile: ActiveControl := PasswordFileEdit;
@@ -293,7 +296,7 @@ begin
    else begin
       UpdateAuthFields;
       if ErrorMessage <> '' then begin
-         InfoLabel.Caption := ErrorMessage;
+         ShowStatusMessage(ErrorMessage, clRed);
          DeleteButton.Enabled := True;
       end;
       ActiveControl := UserNameEdit;
@@ -332,19 +335,37 @@ var
 begin
    BuildCredential(Credential);
    if not ValidateFirebirdCredential(Credential, ErrorMessage) then begin
-      MessageBox(Handle, PChar(ErrorMessage), CFirebirdBackupsCaption,
-         MB_OK or MB_ICONERROR);
+      ClearConnectionStatus;
+      ShowStatusMessage(ErrorMessage, clRed);
       Exit;
    end;
    if not SaveFirebirdCredential(FDatabaseId, Credential, ErrorMessage) then begin
-      MessageBox(Handle, PChar(ErrorMessage), CFirebirdBackupsCaption,
-         MB_OK or MB_ICONERROR);
+      ClearConnectionStatus;
+      ShowStatusMessage(ErrorMessage, clRed);
       Exit;
    end;
 
    PasswordEdit.Text := '';
    DeleteButton.Enabled := True;
    ModalResult := mrOk;
+end;
+
+procedure TCredentialsForm.SetPasswordVisible(AVisible: Boolean);
+begin
+   if AVisible then begin
+      PasswordEdit.PasswordChar := #0;
+      ShowPasswordButton.Caption := 'Ocultar';
+   end
+   else begin
+      PasswordEdit.PasswordChar := '*';
+      ShowPasswordButton.Caption := 'Mostrar';
+   end;
+end;
+
+procedure TCredentialsForm.ShowPasswordButtonClick(Sender: TObject);
+begin
+   SetPasswordVisible(PasswordEdit.PasswordChar <> #0);
+   PasswordEdit.SetFocus;
 end;
 
 procedure TCredentialsForm.UpdateAuthFields;
@@ -359,6 +380,8 @@ begin
    UserNameEdit.Visible := AuthType in [fatServer, fatFile];
    PasswordLabel.Visible := AuthType = fatServer;
    PasswordEdit.Visible := AuthType = fatServer;
+   ShowPasswordButton.Visible := AuthType = fatServer;
+   SetPasswordVisible(False);
    PasswordFileLabel.Visible := AuthType = fatFile;
    PasswordFileEdit.Visible := AuthType = fatFile;
    BrowsePasswordFileButton.Visible := AuthType = fatFile;
