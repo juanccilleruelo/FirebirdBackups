@@ -20,7 +20,7 @@ El plan inicial está disponible en [PLAN.md](PLAN.md) y las reglas de trabajo e
 - Ejecutar copias lógicas con `gbak`, copias físicas completas/incrementales con `nbackup` y políticas combinadas.
 - Programar copias y aplicar retención, respetando las dependencias de las cadenas incrementales.
 - Usar destinos locales, compartidos de red o carpetas sincronizadas.
-- Conservar historial de cada ejecución: fechas, duración, tamaño, resultado y diagnóstico saneado.
+- Conservar el historial reciente de cada ejecución: fechas, duración, tamaño, resultado y diagnóstico saneado.
 - Restaurar guiado exclusivamente hacia una ubicación nueva.
 - Restaurar periódicamente en un entorno temporal y validar que la copia es utilizable.
 - Alertar por espacio insuficiente, fallo, timeout, destino no accesible o antigüedad excesiva de la última copia correcta.
@@ -87,6 +87,14 @@ fecha. Las copias incrementales se muestran como hijos de su copia completa.
 Las copias retiradas por la retención permanecen en el árbol con la marca
 «retirada»; las copias fallidas no se añaden.
 
+La casilla **Mostrar retiradas** de la barra del árbol, activada por defecto,
+muestra u oculta los nodos retirados. Con clic derecho sobre una copia completa
+o incremental se abre un menú contextual propio con la opción **Eliminar** al
+final. Al eliminar se borran definitivamente del disco los archivos `.nbk`; de
+esas copias solo queda constancia en el historial, marcadas como retiradas. Si
+se elimina una copia completa se eliminan también todas sus copias
+incrementales. La operación queda registrada en la actividad.
+
 El planificador interno se ejecuta mientras FirebirdBackups está abierto. No se
 integra todavía con el Programador de tareas de Windows ni con un servicio.
 Si la aplicación estaba cerrada cuando llegó una hora programada, la ejecución
@@ -129,6 +137,13 @@ sus incrementales, elimina los archivos `.nbk` del destino actual y marca las
 ejecuciones como retiradas en el historial. Nunca elimina el archivo completo
 mientras conserve incrementales que dependan de él. Las cadenas de otros
 directorios de destino no se tocan.
+
+Para evitar que el historial de copias crezca indefinidamente, se conservan como
+máximo las últimas `2 × retención` cadenas completas de cada base de datos,
+contando tanto las activas como las retiradas y sus incrementales. Las cadenas
+completamente retiradas más antiguas que sobren se eliminan de `BACKUP_RUNS`;
+nunca se eliminan cadenas activas. Esta limpieza se aplica tras la retención y
+también al arrancar, y no modifica el registro de actividad.
 
 ## Registro de actividad
 

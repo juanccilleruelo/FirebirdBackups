@@ -398,6 +398,8 @@ begin
                                  CurrentSchedule.RetentionChains, False);
                               LogRetentionCleanup(FConfigurationDatabase,
                                  FDatabaseId, FDatabaseName, CleanupResult);
+                              PruneRetiredBackupHistory(FConfigurationDatabase,
+                                 FDatabaseId, CurrentSchedule.RetentionChains);
                            end;
                         except
                            on E: Exception do begin

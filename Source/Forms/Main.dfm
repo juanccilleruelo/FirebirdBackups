@@ -46,11 +46,31 @@ object MainForm: TMainForm
       object AddDatabaseToolButton: TToolButton
         Left = 0
         Top = 0
-        Hint = 'Add database'
+        Hint = 'A'#241'adir una nueva base de datos al registro.'
         ImageIndex = 0
         ParentShowHint = False
         ShowHint = True
         OnClick = AddDatabaseToolButtonClick
+      end
+      object DatabaseToolBarSpacer: TBevel
+        Left = 30
+        Top = 4
+        Width = 10
+        Height = 22
+        Shape = bsSpacer
+      end
+      object ShowRetiredCheckBox: TCheckBox
+        Left = 40
+        Top = 6
+        Width = 125
+        Height = 17
+        Caption = 'Mostrar retiradas'
+        Hint = 'Mostrar u ocultar las copias retiradas del '#225'rbol.'
+        Checked = True
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+        OnClick = ShowRetiredCheckBoxClick
       end
     end
     object DatabaseTreeView: TTreeView
@@ -699,6 +719,21 @@ object MainForm: TMainForm
     object DeleteDatabaseMenuItem: TMenuItem
       Caption = '&Eliminar'
       OnClick = DeleteDatabaseMenuItemClick
+    end
+  end
+  object BackupContextMenu: TPopupMenu
+    Left = 224
+    Top = 40
+    object BackupContextHeaderMenuItem: TMenuItem
+      Caption = 'Copia'
+      Enabled = False
+    end
+    object BackupContextMenuSeparator: TMenuItem
+      Caption = '-'
+    end
+    object DeleteBackupMenuItem: TMenuItem
+      Caption = '&Eliminar'
+      OnClick = DeleteBackupMenuItemClick
     end
   end
   object DatabaseToolImages: TImageList

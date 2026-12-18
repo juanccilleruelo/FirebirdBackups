@@ -32,8 +32,12 @@ type
     FConfigurationDatabase: TConfigurationDatabase;
     FLoadingDatabases: Boolean;
     FServerRunning: Boolean;
+    procedure AddBackupDeletionLog(ADatabaseId: Integer;
+      const ADatabaseName, ASeverity, AMessage, ADetail: string);
     procedure AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
+    function CanDeleteBackup(ADatabaseId: Integer): Boolean;
     function CanDeleteDatabase(ADatabaseId: Integer): Boolean;
+    procedure DeleteBackupNode(ANode: TTreeNode);
     procedure DeleteDatabaseNode(ANode: TTreeNode);
     procedure EditDatabaseSchedule(ANode: TTreeNode);
     function GetDatabaseNodeId(ANode: TTreeNode): Integer;
@@ -42,7 +46,8 @@ type
     function GetSelectedDatabaseName: string;
     procedure LoadDatabaseNodes;
     procedure ReloadActivityLog(AForce: Boolean);
-    procedure RefreshBackupNodes;
+    procedure RefreshBackupNodes(AForce: Boolean = False);
+    function ShowRetiredBackups: Boolean;
     procedure SyncBackupRunNodes(ADatabaseNode: TTreeNode);
     procedure UpdateBackupNode(ANode: TTreeNode; const ARun: TBackupRunInfo);
     procedure UpdateActivityLogDetail;
@@ -65,6 +70,8 @@ type
     DatabasePanel: TPanel;
     DatabaseToolBar: TToolBar;
     AddDatabaseToolButton: TToolButton;
+    DatabaseToolBarSpacer: TBevel;
+    ShowRetiredCheckBox: TCheckBox;
     DatabaseStateImages: TImageList;
     DatabaseTreeView: TTreeView;
     DatabaseStatusBar: TStatusBar;
@@ -102,6 +109,10 @@ type
     EditScheduleMenuItem: TMenuItem;
     DatabaseContextMenuSeparator: TMenuItem;
     DeleteDatabaseMenuItem: TMenuItem;
+    BackupContextMenu: TPopupMenu;
+    BackupContextHeaderMenuItem: TMenuItem;
+    BackupContextMenuSeparator: TMenuItem;
+    DeleteBackupMenuItem: TMenuItem;
     procedure AddDatabaseToolButtonClick(Sender: TObject);
     procedure ActivityLogListViewCustomDrawItem(Sender: TCustomListView;
       Item: TListItem; State: TCustomDrawState; var DefaultDraw: Boolean);
@@ -115,6 +126,7 @@ type
     procedure DatabaseTreeViewContextPopup(Sender: TObject; MousePos: TPoint;
        var Handled: Boolean);
     procedure DatabaseTreeViewDblClick(Sender: TObject);
+    procedure DeleteBackupMenuItemClick(Sender: TObject);
     procedure DeleteDatabaseMenuItemClick(Sender: TObject);
     procedure EditScheduleMenuItemClick(Sender: TObject);
     procedure FileExitMenuItemClick(Sender: TObject);
@@ -122,6 +134,7 @@ type
     procedure MainFormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure ProgressTimerTimer(Sender: TObject);
     procedure SchedulerTimerTimer(Sender: TObject);
+    procedure ShowRetiredCheckBoxClick(Sender: TObject);
     procedure ViewActivityLogMenuItemClick(Sender: TObject);
   end;
 
@@ -131,6 +144,7 @@ var
 implementation
 
 uses
+   BackupRetention,
    BackupRuntime,
    Schedule,
    FirebirdServerDetection,
@@ -228,6 +242,23 @@ begin
    end;
 end;
 
+function BackupMenuHeaderText(ANode: TTreeNode): string;
+var
+   DashPosition : Integer;
+begin
+   if ANode.Level = 1 then begin
+      Result := 'Copia completa';
+   end
+   else begin
+      Result := 'Copia incremental';
+   end;
+   DashPosition := Pos(' - ', ANode.Text);
+   if DashPosition > 0 then begin
+      Result := Result + ' - ' +
+         Copy(ANode.Text, DashPosition + 3, Length(ANode.Text));
+   end;
+end;
+
 procedure TMainForm.AddDatabaseToolButtonClick(Sender: TObject);
 var
    DatabasePath : string;
@@ -272,6 +303,7 @@ begin
       FBackupScheduler.Free;
       FBackupScheduler := nil;
    end;
+   PruneAllRetiredBackupHistory(FConfigurationDatabase);
    LoadDatabaseNodes;
    UpdateFirebirdServerStatus;
    FBackupScheduler := TBackupScheduler.Create(FConfigurationDatabase);
@@ -358,9 +390,20 @@ begin
       Exit;
    end;
 
-   Node := DatabaseTreeView.GetNodeAt(MousePos.X, MousePos.Y);
+   if (MousePos.X < 0) or (MousePos.Y < 0) then begin
+      Node := DatabaseTreeView.Selected;
+   end
+   else begin
+      Node := DatabaseTreeView.GetNodeAt(MousePos.X, MousePos.Y);
+   end;
    if (Node <> nil) and (Node.Level = 0) then begin
       DatabaseTreeView.Selected := Node;
+      DatabaseTreeView.PopupMenu := DatabaseContextMenu;
+   end
+   else if (Node <> nil) and ((Node.Level = 1) or (Node.Level = 2)) then begin
+      DatabaseTreeView.Selected := Node;
+      BackupContextHeaderMenuItem.Caption := BackupMenuHeaderText(Node);
+      DatabaseTreeView.PopupMenu := BackupContextMenu;
    end
    else begin
       Handled := True;
@@ -386,6 +429,20 @@ begin
    end;
 end;
 
+procedure TMainForm.DeleteBackupMenuItemClick(Sender: TObject);
+var
+   Node : TTreeNode;
+begin
+   if not FServerRunning then begin
+      Exit;
+   end;
+
+   Node := DatabaseTreeView.Selected;
+   if (Node <> nil) and ((Node.Level = 1) or (Node.Level = 2)) then begin
+      DeleteBackupNode(Node);
+   end;
+end;
+
 procedure TMainForm.DeleteDatabaseMenuItemClick(Sender: TObject);
 var
    Node : TTreeNode;
@@ -400,6 +457,17 @@ begin
    end;
 end;
 
+function TMainForm.CanDeleteBackup(ADatabaseId: Integer): Boolean;
+begin
+   Result := not IsDatabaseBackupRunning(ADatabaseId);
+   if not Result then begin
+      MessageBox(Handle,
+         PChar('No se puede eliminar una copia mientras hay una copia en curso ' +
+            'para esta base de datos.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+   end;
+end;
+
 function TMainForm.CanDeleteDatabase(ADatabaseId: Integer): Boolean;
 begin
    Result := not IsDatabaseBackupRunning(ADatabaseId);
@@ -408,6 +476,142 @@ begin
          PChar('No se puede eliminar la base de datos mientras hay una copia en curso.'),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end;
+end;
+
+procedure TMainForm.AddBackupDeletionLog(ADatabaseId: Integer;
+   const ADatabaseName, ASeverity, AMessage, ADetail: string);
+begin
+   try
+      FConfigurationDatabase.AddActivityLog(ADatabaseId, ADatabaseName,
+         ASeverity, 'backup', AMessage, ADetail);
+   except
+      on E: Exception do begin
+         MessageBox(Handle,
+            PChar('No se pudo registrar la actividad de la eliminaci'#243'n: ' +
+               E.Message),
+            'FirebirdBackups', MB_OK or MB_ICONWARNING);
+      end;
+   end;
+end;
+
+procedure TMainForm.DeleteBackupNode(ANode: TTreeNode);
+var
+   DatabaseId   : Integer;
+   DatabaseName : string;
+   DeleteResult : TBackupDeletionResult;
+   DetailText   : string;
+   Index        : Integer;
+   IsFull       : Boolean;
+   LogMessage   : string;
+   MessageText  : string;
+   RootNode     : TTreeNode;
+   RunId        : Integer;
+   Severity     : string;
+begin
+   if (ANode = nil) or ((ANode.Level <> 1) and (ANode.Level <> 2)) then begin
+      Exit;
+   end;
+   RunId := Integer(NativeInt(ANode.Data));
+   if RunId <= 0 then begin
+      Exit;
+   end;
+   RootNode := GetRootDatabaseNode(ANode);
+   if (RootNode = nil) or (RootNode.Level <> 0) then begin
+      Exit;
+   end;
+   DatabaseId := GetDatabaseNodeId(RootNode);
+   DatabaseName := RootNode.Text;
+   IsFull := ANode.Level = 1;
+
+   if not CanDeleteBackup(DatabaseId) then begin
+      Exit;
+   end;
+
+   if IsFull then begin
+      MessageText :=
+         #191'Eliminar esta copia completa y todas sus copias incrementales?' +
+         sLineBreak + sLineBreak +
+         'Se borrar'#225'n definitivamente del disco todos los archivos .nbk de esta ' +
+         'copia completa y de sus incrementales, as'#237' que esta cadena ya no se ' +
+         'podr'#225' restaurar. Solo quedar'#225' su huella en el historial: ' +
+         'constancia de que existieron, marcadas como retiradas, pero sin ' +
+         'archivos en el disco.';
+   end
+   else begin
+      MessageText :=
+         #191'Eliminar esta copia incremental?' + sLineBreak + sLineBreak +
+         'Se borrar'#225' definitivamente su archivo .nbk del disco; esta copia ya ' +
+         'no se podr'#225' restaurar. Solo quedar'#225' su huella en el historial: ' +
+         'constancia de que existi'#243', marcada como retirada, pero sin archivos ' +
+         'en el disco.';
+   end;
+   if MessageBox(Handle, PChar(MessageText), 'FirebirdBackups',
+      MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
+      Exit;
+   end;
+   if not CanDeleteBackup(DatabaseId) then begin
+      Exit;
+   end;
+
+   DeleteResult := PerformBackupDeletion(FConfigurationDatabase, DatabaseId,
+      RunId, IsFull);
+
+   if DeleteResult.ErrorMessage <> '' then begin
+      AddBackupDeletionLog(DatabaseId, DatabaseName,
+         CActivitySeverityError,
+         'No se pudo eliminar la copia seleccionada.',
+         DeleteResult.ErrorMessage);
+      MessageBox(Handle,
+         PChar('No se pudo eliminar la copia seleccionada.' + sLineBreak +
+            sLineBreak + DeleteResult.ErrorMessage),
+         'FirebirdBackups', MB_OK or MB_ICONERROR);
+      Exit;
+   end;
+
+   if (DeleteResult.RunsRetired = 0) and
+      (DeleteResult.FilesDeleted = 0) then begin
+      MessageBox(Handle,
+         PChar('La copia ya estaba retirada; no hab'#237'a archivos que eliminar.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+      Exit;
+   end;
+
+   if IsFull then begin
+      LogMessage := Format(
+         'Copia completa retirada manualmente: %d registro(s), %d archivo(s) eliminado(s).',
+         [DeleteResult.RunsRetired, DeleteResult.FilesDeleted]);
+   end
+   else begin
+      LogMessage := Format(
+         'Copia incremental retirada manualmente: %d archivo(s) eliminado(s).',
+         [DeleteResult.FilesDeleted]);
+   end;
+   if DeleteResult.FilesMissing > 0 then begin
+      Severity := CActivitySeverityWarning;
+   end
+   else begin
+      Severity := CActivitySeveritySuccess;
+   end;
+   DetailText := '';
+   for Index := Low(DeleteResult.AffectedFiles) to
+      High(DeleteResult.AffectedFiles) do begin
+      if DetailText <> '' then begin
+         DetailText := DetailText + sLineBreak;
+      end;
+      DetailText := DetailText + DeleteResult.AffectedFiles[Index];
+   end;
+   if DeleteResult.FilesMissing > 0 then begin
+      if DetailText <> '' then begin
+         DetailText := DetailText + sLineBreak;
+      end;
+      DetailText := DetailText + Format('Archivos ausentes: %d.',
+         [DeleteResult.FilesMissing]);
+   end;
+   AddBackupDeletionLog(DatabaseId, DatabaseName, Severity, LogMessage,
+      DetailText);
+
+   RefreshBackupNodes(True);
+   ReloadActivityLog(True);
 end;
 
 procedure TMainForm.DeleteDatabaseNode(ANode: TTreeNode);
@@ -609,7 +813,7 @@ begin
    ANode.SelectedIndex := -1;
 end;
 
-procedure TMainForm.RefreshBackupNodes;
+procedure TMainForm.RefreshBackupNodes(AForce: Boolean);
 var
    Node      : TTreeNode;
    Signature : string;
@@ -619,7 +823,7 @@ begin
    end;
 
    Signature := FConfigurationDatabase.GetBackupHistorySignature;
-   if Signature = FBackupHistorySignature then begin
+   if (not AForce) and (Signature = FBackupHistorySignature) then begin
       Exit;
    end;
 
@@ -638,16 +842,27 @@ begin
    FBackupHistorySignature := Signature;
 end;
 
+function TMainForm.ShowRetiredBackups: Boolean;
+begin
+   Result := (ShowRetiredCheckBox = nil) or ShowRetiredCheckBox.Checked;
+end;
+
 procedure TMainForm.SyncBackupRunNodes(ADatabaseNode: TTreeNode);
 var
    BaseNode   : TTreeNode;
+   BeforeNode : TTreeNode;
    ChildNode  : TTreeNode;
    DatabaseId : Integer;
    Existing   : TDictionary<Integer, TTreeNode>;
    FullNode   : TTreeNode;
+   GrandChild : TTreeNode;
    Index      : Integer;
+   NextChild  : TTreeNode;
+   NextGrand  : TTreeNode;
    Run        : TBackupRunInfo;
+   RunLookup  : TDictionary<Integer, Byte>;
    Runs       : TBackupRunInfos;
+   RunId      : Integer;
 
    procedure CollectExistingNodes(AParent: TTreeNode);
    var
@@ -664,6 +879,37 @@ var
          Node := Node.GetNextSibling;
       end;
    end;
+
+   function SelectedIsWithin(ANode: TTreeNode): Boolean;
+   var
+      CurrentNode : TTreeNode;
+   begin
+      Result := False;
+      CurrentNode := DatabaseTreeView.Selected;
+      while CurrentNode <> nil do begin
+         if CurrentNode = ANode then begin
+            Result := True;
+            Exit;
+         end;
+         CurrentNode := CurrentNode.Parent;
+      end;
+   end;
+
+   function FindInsertBefore(AParent: TTreeNode;
+      ARunId: Integer): TTreeNode;
+   var
+      Node : TTreeNode;
+   begin
+      Result := nil;
+      Node := AParent.GetFirstChild;
+      while Node <> nil do begin
+         if Integer(NativeInt(Node.Data)) > ARunId then begin
+            Result := Node;
+            Exit;
+         end;
+         Node := Node.GetNextSibling;
+      end;
+   end;
 begin
    if (ADatabaseNode = nil) or (ADatabaseNode.Level <> 0) or
       (FConfigurationDatabase = nil) then begin
@@ -675,11 +921,47 @@ begin
       Exit;
    end;
 
+   Runs := FConfigurationDatabase.GetSuccessfulBackupRuns(DatabaseId,
+      ShowRetiredBackups);
+   RunLookup := TDictionary<Integer, Byte>.Create;
+   try
+      for Index := Low(Runs) to High(Runs) do begin
+         RunLookup.AddOrSetValue(Runs[Index].RunId, 0);
+      end;
+
+      ChildNode := ADatabaseNode.GetFirstChild;
+      while ChildNode <> nil do begin
+         NextChild := ChildNode.GetNextSibling;
+         RunId := Integer(NativeInt(ChildNode.Data));
+         if (RunId > 0) and (not RunLookup.ContainsKey(RunId)) then begin
+            if SelectedIsWithin(ChildNode) then begin
+               DatabaseTreeView.Selected := ADatabaseNode;
+            end;
+            ChildNode.Delete;
+         end
+         else begin
+            GrandChild := ChildNode.GetFirstChild;
+            while GrandChild <> nil do begin
+               NextGrand := GrandChild.GetNextSibling;
+               RunId := Integer(NativeInt(GrandChild.Data));
+               if (RunId > 0) and (not RunLookup.ContainsKey(RunId)) then begin
+                  if SelectedIsWithin(GrandChild) then begin
+                     DatabaseTreeView.Selected := ADatabaseNode;
+                  end;
+                  GrandChild.Delete;
+               end;
+               GrandChild := NextGrand;
+            end;
+         end;
+         ChildNode := NextChild;
+      end;
+   finally
+      RunLookup.Free;
+   end;
+
    Existing := TDictionary<Integer, TTreeNode>.Create;
    try
       CollectExistingNodes(ADatabaseNode);
-
-      Runs := FConfigurationDatabase.GetSuccessfulBackupRuns(DatabaseId, True);
 
       for Index := Low(Runs) to High(Runs) do begin
          Run := Runs[Index];
@@ -692,6 +974,10 @@ begin
                   BackupRunNodeText(Run));
                FullNode.Data := Pointer(NativeInt(Run.RunId));
                UpdateBackupNode(FullNode, Run);
+               BeforeNode := FindInsertBefore(ADatabaseNode, Run.RunId);
+               if BeforeNode <> nil then begin
+                  FullNode.MoveTo(BeforeNode, naInsert);
+               end;
                Existing.Add(Run.RunId, FullNode);
             end;
          end;
@@ -709,12 +995,16 @@ begin
                   Existing.TryGetValue(Run.ChainBaseRunId, BaseNode);
                end;
                if (BaseNode = nil) or (BaseNode.Level <> 1) then begin
-                  BaseNode := ADatabaseNode;
+                  Continue;
                end;
                ChildNode := DatabaseTreeView.Items.AddChild(BaseNode,
                   BackupRunNodeText(Run));
                ChildNode.Data := Pointer(NativeInt(Run.RunId));
                UpdateBackupNode(ChildNode, Run);
+               BeforeNode := FindInsertBefore(BaseNode, Run.RunId);
+               if BeforeNode <> nil then begin
+                  ChildNode.MoveTo(BeforeNode, naInsert);
+               end;
                Existing.Add(Run.RunId, ChildNode);
             end;
          end;
@@ -856,6 +1146,11 @@ begin
       FBackupScheduler.Check(Now);
       FBackupScheduler.StartPending;
    end;
+end;
+
+procedure TMainForm.ShowRetiredCheckBoxClick(Sender: TObject);
+begin
+   RefreshBackupNodes(True);
 end;
 
 procedure TMainForm.UpdateActivityLogDetail;

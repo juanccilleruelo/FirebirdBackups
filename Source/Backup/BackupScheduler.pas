@@ -559,6 +559,8 @@ begin
                            JobDestination, Current.RetentionChains, False);
                         LogRetentionCleanup(FConfigurationDatabase,
                            JobDatabaseId, JobDatabaseName, CleanupResult);
+                        PruneRetiredBackupHistory(FConfigurationDatabase,
+                           JobDatabaseId, Current.RetentionChains);
                      end;
                   finally
                      EndBackup(JobDatabaseId);

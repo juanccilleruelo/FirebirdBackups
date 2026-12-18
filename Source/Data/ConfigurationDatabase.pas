@@ -79,6 +79,7 @@ type
       AStartedAt, AFinishedAt: TDateTime; AExitCode: Integer;
       const AOutcome, ADiagnostics: string);
     function DeleteDatabase(ADatabaseId: Integer): Boolean;
+    procedure DeleteRetiredBackupRuns(const ARunIds: array of Integer);
     function GetActivityLogEntries(ALimit: Integer;
       ADatabaseId: Integer = 0): TActivityLogEntries;
     function GetBackupHistorySignature: string;
@@ -459,6 +460,38 @@ begin
          else begin
             FConnection.Rollback;
          end;
+      except
+         FConnection.Rollback;
+         raise;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
+procedure TConfigurationDatabase.DeleteRetiredBackupRuns(
+   const ARunIds: array of Integer);
+var
+   Index : Integer;
+   Query : TFDQuery;
+begin
+   if Length(ARunIds) = 0 then begin
+      Exit;
+   end;
+
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'DELETE FROM BACKUP_RUNS ' +
+         'WHERE  RUN_ID = :prmRUN_ID AND RETIRED_AT IS NOT NULL';
+      FConnection.StartTransaction;
+      try
+         for Index := Low(ARunIds) to High(ARunIds) do begin
+            Query.ParamByName('prmRUN_ID').AsInteger := ARunIds[Index];
+            Query.ExecSQL;
+         end;
+         FConnection.Commit;
       except
          FConnection.Rollback;
          raise;

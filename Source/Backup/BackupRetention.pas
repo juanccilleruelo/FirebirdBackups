@@ -16,9 +16,23 @@ type
     ErrorMessage   : string;
   end;
 
+  TBackupDeletionResult = record
+    RunsRetired    : Integer;
+    FilesDeleted   : Integer;
+    FilesMissing   : Integer;
+    AffectedFiles  : TArray<string>;
+    ErrorMessage   : string;
+  end;
+
 function PerformRetentionCleanup(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId: Integer; const ADestinationPath: string;
    ARetentionChains: Integer; ADryRun: Boolean): TRetentionCleanupResult;
+function PerformBackupDeletion(AConfigurationDatabase: TConfigurationDatabase;
+   ADatabaseId, ARunId: Integer; ADeleteIncrementals: Boolean): TBackupDeletionResult;
+function PruneAllRetiredBackupHistory(
+   AConfigurationDatabase: TConfigurationDatabase): Integer;
+function PruneRetiredBackupHistory(AConfigurationDatabase: TConfigurationDatabase;
+   ADatabaseId, ARetentionChains: Integer): Integer;
 procedure LogRetentionCleanup(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId: Integer; const ADatabaseName: string;
    const ACleanupResult: TRetentionCleanupResult);
@@ -241,6 +255,175 @@ begin
       end;
       Inc(Result.ChainsRetired);
       SetLength(RunIds, 0);
+   end;
+end;
+
+function PerformBackupDeletion(AConfigurationDatabase: TConfigurationDatabase;
+   ADatabaseId, ARunId: Integer; ADeleteIncrementals: Boolean): TBackupDeletionResult;
+var
+   Index         : Integer;
+   Runs          : TBackupRunInfos;
+   RunIds        : TArray<Integer>;
+   SelectedFound : Boolean;
+   SelectedRun   : TBackupRunInfo;
+   Target        : TBackupRunInfos;
+begin
+   Result := Default(TBackupDeletionResult);
+   SelectedFound := False;
+   SelectedRun := Default(TBackupRunInfo);
+   SetLength(Target, 0);
+
+   Runs := AConfigurationDatabase.GetSuccessfulBackupRuns(ADatabaseId, True);
+   for Index := Low(Runs) to High(Runs) do begin
+      if Runs[Index].RunId = ARunId then begin
+         SelectedRun := Runs[Index];
+         SelectedFound := True;
+         Break;
+      end;
+   end;
+   if not SelectedFound then begin
+      Result.ErrorMessage := 'No se encontr'#243' la copia seleccionada.';
+      Exit;
+   end;
+
+   if ADeleteIncrementals then begin
+      for Index := Low(Runs) to High(Runs) do begin
+         if (Runs[Index].BackupLevel <> 0) and
+            (Runs[Index].ChainBaseRunId = ARunId) then begin
+            AppendRun(Target, Runs[Index]);
+         end;
+      end;
+   end;
+   AppendRun(Target, SelectedRun);
+
+   for Index := Low(Target) to High(Target) do begin
+      if not IsSafeBackupFile(Target[Index].BackupFilePath,
+         NormalizeDirectory(Target[Index].DestinationPath)) then begin
+         Result.ErrorMessage :=
+            'Ruta de copia no v'#225'lida: ' + Target[Index].BackupFilePath;
+         Exit;
+      end;
+   end;
+
+   for Index := Low(Target) to High(Target) do begin
+      if FileExists(Target[Index].BackupFilePath) then begin
+         try
+            TFile.Delete(Target[Index].BackupFilePath);
+            if FileExists(Target[Index].BackupFilePath) then begin
+               Result.ErrorMessage :=
+                  'No se pudo eliminar "' +
+                  Target[Index].BackupFilePath + '".';
+               Exit;
+            end;
+            Inc(Result.FilesDeleted);
+            AppendString(Result.AffectedFiles,
+               Target[Index].BackupFilePath);
+         except
+            on E: Exception do begin
+               Result.ErrorMessage :=
+                  'No se pudo eliminar "' +
+                  Target[Index].BackupFilePath + '": ' + E.Message;
+               Exit;
+            end;
+         end;
+      end
+      else begin
+         Inc(Result.FilesMissing);
+      end;
+   end;
+
+   SetLength(RunIds, 0);
+   for Index := Low(Target) to High(Target) do begin
+      if Target[Index].RetiredAt <= 0 then begin
+         AppendInteger(RunIds, Target[Index].RunId);
+      end;
+   end;
+   if Length(RunIds) > 0 then begin
+      try
+         AConfigurationDatabase.RetireBackupRuns(RunIds);
+      except
+         on E: Exception do begin
+            Result.ErrorMessage :=
+               'No se pudieron marcar las copias como retiradas: ' + E.Message;
+            Exit;
+         end;
+      end;
+   end;
+   Result.RunsRetired := Length(RunIds);
+end;
+
+function PruneRetiredBackupHistory(AConfigurationDatabase: TConfigurationDatabase;
+   ADatabaseId, ARetentionChains: Integer): Integer;
+var
+   ChainRetired : Boolean;
+   FullRun      : TBackupRunInfo;
+   FullRuns     : TBackupRunInfos;
+   Index        : Integer;
+   KeepLimit    : Integer;
+   RunIds       : TArray<Integer>;
+   RunIndex     : Integer;
+   Runs         : TBackupRunInfos;
+begin
+   Result := 0;
+   if (AConfigurationDatabase = nil) or (ARetentionChains < 1) then begin
+      Exit;
+   end;
+
+   { Keep twice the retention chains in history; only fully retired chains
+     outside that window may be removed. }
+   KeepLimit := ARetentionChains * 2;
+   Runs := AConfigurationDatabase.GetSuccessfulBackupRuns(ADatabaseId, True);
+   SetLength(FullRuns, 0);
+   for Index := Low(Runs) to High(Runs) do begin
+      if Runs[Index].BackupLevel = 0 then begin
+         AppendRun(FullRuns, Runs[Index]);
+      end;
+   end;
+   SortRunsByRunId(FullRuns);
+   if Length(FullRuns) <= KeepLimit then begin
+      Exit;
+   end;
+
+   for Index := 0 to Length(FullRuns) - KeepLimit - 1 do begin
+      FullRun := FullRuns[Index];
+      SetLength(RunIds, 0);
+      ChainRetired := FullRun.RetiredAt > 0;
+      for RunIndex := Low(Runs) to High(Runs) do begin
+         if (Runs[RunIndex].BackupLevel <> 0) and
+            (Runs[RunIndex].ChainBaseRunId = FullRun.RunId) then begin
+            AppendInteger(RunIds, Runs[RunIndex].RunId);
+            if Runs[RunIndex].RetiredAt <= 0 then begin
+               ChainRetired := False;
+            end;
+         end;
+      end;
+      if not ChainRetired then begin
+         Continue;
+      end;
+      AppendInteger(RunIds, FullRun.RunId);
+      AConfigurationDatabase.DeleteRetiredBackupRuns(RunIds);
+      Inc(Result);
+   end;
+end;
+
+function PruneAllRetiredBackupHistory(
+   AConfigurationDatabase: TConfigurationDatabase): Integer;
+var
+   DatabaseReference  : TDatabaseReference;
+   DatabaseReferences : TDatabaseReferences;
+   Schedule           : TBackupSchedule;
+begin
+   Result := 0;
+   if AConfigurationDatabase = nil then begin
+      Exit;
+   end;
+
+   DatabaseReferences := AConfigurationDatabase.GetDatabases;
+   for DatabaseReference in DatabaseReferences do begin
+      Schedule := AConfigurationDatabase.GetBackupSchedule(
+         DatabaseReference.DatabaseId);
+      Inc(Result, PruneRetiredBackupHistory(AConfigurationDatabase,
+         DatabaseReference.DatabaseId, Schedule.RetentionChains));
    end;
 end;
 
