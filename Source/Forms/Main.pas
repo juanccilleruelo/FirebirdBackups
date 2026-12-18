@@ -5,6 +5,7 @@ interface
 uses
   About,
   ActivityLog,
+  BackupRestore,
   BackupScheduler,
   ConfigurationDatabase,
   System.Types,
@@ -28,18 +29,24 @@ type
     FActivityLogLoadedDatabaseId: Integer;
     FActivityLogSelectedId: Integer;
     FBackupScheduler: TBackupScheduler;
+    FBackupVerification: TBackupVerificationScheduler;
     FBackupHistorySignature: string;
     FConfigurationDatabase: TConfigurationDatabase;
     FLoadingDatabases: Boolean;
     FServerRunning: Boolean;
     procedure AddBackupDeletionLog(ADatabaseId: Integer;
       const ADatabaseName, ASeverity, AMessage, ADetail: string);
+    procedure AddRestoreLog(ADatabaseId: Integer;
+      const ADatabaseName, ASeverity, AMessage, ADetail: string);
     procedure AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
+    function CanStartRestore(ADatabaseId: Integer): Boolean;
     function CanDeleteBackup(ADatabaseId: Integer): Boolean;
     function CanDeleteDatabase(ADatabaseId: Integer): Boolean;
     procedure DeleteBackupNode(ANode: TTreeNode);
     procedure DeleteDatabaseNode(ANode: TTreeNode);
     procedure EditDatabaseSchedule(ANode: TTreeNode);
+    function FindBackupRun(ADatabaseId, ARunId: Integer;
+      out ARun: TBackupRunInfo): Boolean;
     function GetDatabaseNodeId(ANode: TTreeNode): Integer;
     function GetRootDatabaseNode(ANode: TTreeNode): TTreeNode;
     function GetSelectedDatabaseId: Integer;
@@ -47,6 +54,7 @@ type
     procedure LoadDatabaseNodes;
     procedure ReloadActivityLog(AForce: Boolean);
     procedure RefreshBackupNodes(AForce: Boolean = False);
+    procedure RestoreBackupNode(ANode: TTreeNode);
     function ShowRetiredBackups: Boolean;
     procedure SyncBackupRunNodes(ADatabaseNode: TTreeNode);
     procedure UpdateBackupNode(ANode: TTreeNode; const ARun: TBackupRunInfo);
@@ -112,6 +120,7 @@ type
     BackupContextMenu: TPopupMenu;
     BackupContextHeaderMenuItem: TMenuItem;
     BackupContextMenuSeparator: TMenuItem;
+    RestoreBackupMenuItem: TMenuItem;
     DeleteBackupMenuItem: TMenuItem;
     procedure AddDatabaseToolButtonClick(Sender: TObject);
     procedure ActivityLogListViewCustomDrawItem(Sender: TCustomListView;
@@ -133,6 +142,7 @@ type
     procedure HelpAboutMenuItemClick(Sender: TObject);
     procedure MainFormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure ProgressTimerTimer(Sender: TObject);
+    procedure RestoreBackupMenuItemClick(Sender: TObject);
     procedure SchedulerTimerTimer(Sender: TObject);
     procedure ShowRetiredCheckBoxClick(Sender: TObject);
     procedure ViewActivityLogMenuItemClick(Sender: TObject);
@@ -151,6 +161,7 @@ uses
    FirebirdCredentials,
    System.Generics.Collections,
    System.IOUtils,
+   System.StrUtils,
    System.SysUtils,
    Vcl.Graphics,
    Vcl.Imaging.pngimage, { Registers PNG support for images stored in the DFM. }
@@ -175,6 +186,12 @@ begin
    end
    else if SameText(ACategory, 'retention') then begin
       Result := 'Retenci'#243'n';
+   end
+   else if SameText(ACategory, 'restore') then begin
+      Result := 'Restauraci'#243'n';
+   end
+   else if SameText(ACategory, 'verify') then begin
+      Result := 'Verificaci'#243'n';
    end
    else begin
       Result := ACategory;
@@ -299,6 +316,10 @@ begin
    ProgressTimer.Enabled := False;
 
    FConfigurationDatabase := AConfigurationDatabase;
+   if FBackupVerification <> nil then begin
+      FBackupVerification.Free;
+      FBackupVerification := nil;
+   end;
    if FBackupScheduler <> nil then begin
       FBackupScheduler.Free;
       FBackupScheduler := nil;
@@ -308,6 +329,8 @@ begin
    UpdateFirebirdServerStatus;
    FBackupScheduler := TBackupScheduler.Create(FConfigurationDatabase);
    FBackupScheduler.Initialize;
+   FBackupVerification :=
+      TBackupVerificationScheduler.Create(FConfigurationDatabase);
    SchedulerTimer.Enabled := True;
    ActivityLogTimer.Enabled := True;
    ProgressTimer.Enabled := True;
@@ -326,6 +349,7 @@ begin
       ProgressTimer.Enabled := False;
    end;
    FBackupScheduler.Free;
+   FBackupVerification.Free;
    inherited Destroy;
 end;
 
@@ -403,6 +427,14 @@ begin
    else if (Node <> nil) and ((Node.Level = 1) or (Node.Level = 2)) then begin
       DatabaseTreeView.Selected := Node;
       BackupContextHeaderMenuItem.Caption := BackupMenuHeaderText(Node);
+      if Node.Level = 1 then begin
+         RestoreBackupMenuItem.Caption :=
+            'Generar base de datos a partir de esta copia';
+      end
+      else begin
+         RestoreBackupMenuItem.Caption :=
+            'Generar base de datos hasta este punto';
+      end;
       DatabaseTreeView.PopupMenu := BackupContextMenu;
    end
    else begin
@@ -426,6 +458,16 @@ begin
    if (Node <> nil) and (Node.Level = 0) then begin
       DatabaseTreeView.Selected := Node;
       EditDatabaseSchedule(Node);
+   end;
+end;
+
+procedure TMainForm.RestoreBackupMenuItemClick(Sender: TObject);
+var
+   Node : TTreeNode;
+begin
+   Node := DatabaseTreeView.Selected;
+   if (Node <> nil) and ((Node.Level = 1) or (Node.Level = 2)) then begin
+      RestoreBackupNode(Node);
    end;
 end;
 
@@ -491,6 +533,210 @@ begin
                E.Message),
             'FirebirdBackups', MB_OK or MB_ICONWARNING);
       end;
+   end;
+end;
+
+procedure TMainForm.AddRestoreLog(ADatabaseId: Integer;
+   const ADatabaseName, ASeverity, AMessage, ADetail: string);
+begin
+   try
+      FConfigurationDatabase.AddActivityLog(ADatabaseId, ADatabaseName,
+         ASeverity, 'restore', AMessage, ADetail);
+   except
+      on E: Exception do begin
+         MessageBox(Handle,
+            PChar('No se pudo registrar la actividad de la restauraci'#243'n: ' +
+               E.Message),
+            'FirebirdBackups', MB_OK or MB_ICONWARNING);
+      end;
+   end;
+end;
+
+function TMainForm.CanStartRestore(ADatabaseId: Integer): Boolean;
+begin
+   Result := True;
+   if (FBackupVerification <> nil) and FBackupVerification.IsRunning then begin
+      MessageBox(Handle,
+         PChar('Hay una verificaci'#243'n de restauraci'#243'n en curso. ' +
+            'Espere a que termine.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+      Result := False;
+   end
+   else if IsDatabaseBackupRunning(ADatabaseId) then begin
+      MessageBox(Handle,
+         PChar('No se puede generar una base de datos mientras hay una copia ' +
+            'en curso para esta base de datos.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+      Result := False;
+   end;
+end;
+
+procedure TMainForm.RestoreBackupNode(ANode: TTreeNode);
+var
+   BackupDirectory : string;
+   DatabaseId      : Integer;
+   DatabaseName    : string;
+   DetailText      : string;
+   DirectoryDialog : TFileOpenDialog;
+   ErrorText       : string;
+   Index           : Integer;
+   IsFull          : Boolean;
+   MessageText     : string;
+   RestoreResult   : TBackupRestoreResult;
+   RestoreDirectory: string;
+   RootNode        : TTreeNode;
+   Run             : TBackupRunInfo;
+   RunId           : Integer;
+begin
+   if (ANode = nil) or ((ANode.Level <> 1) and (ANode.Level <> 2)) then begin
+      Exit;
+   end;
+   RunId := Integer(NativeInt(ANode.Data));
+   if RunId <= 0 then begin
+      Exit;
+   end;
+   RootNode := GetRootDatabaseNode(ANode);
+   if (RootNode = nil) or (RootNode.Level <> 0) then begin
+      Exit;
+   end;
+   DatabaseId := GetDatabaseNodeId(RootNode);
+   DatabaseName := RootNode.Text;
+   if not CanStartRestore(DatabaseId) then begin
+      Exit;
+   end;
+   if not FindBackupRun(DatabaseId, RunId, Run) then begin
+      MessageBox(Handle,
+         PChar('No se encontr'#243' la copia seleccionada en el historial.'),
+         'FirebirdBackups', MB_OK or MB_ICONERROR);
+      Exit;
+   end;
+   IsFull := Run.BackupLevel = 0;
+
+   if IsFull then begin
+      MessageText :=
+         #191'Generar una base de datos NUEVA a partir de esta copia completa?' +
+         sLineBreak + sLineBreak +
+         'Se pedir'#225' una carpeta de destino y se crear'#225' all'#237' un archivo .fdb ' +
+         'nuevo, restaurando esta copia con nbackup.' + sLineBreak + sLineBreak +
+         'La base de datos original NO se abrir'#225' ni se modificar'#225'. Las ' +
+         'copias tampoco se modificar'#225'n.' + sLineBreak + sLineBreak +
+         'La base generada contendr'#225' los datos en la fecha de la copia del ' +
+         FormatDateTime('dd/mm/yyyy hh:nn', Run.StartedAt) +
+         ', no los cambios posteriores.';
+   end
+   else begin
+      MessageText :=
+         #191'Generar una base de datos NUEVA hasta esta copia incremental?' +
+         sLineBreak + sLineBreak +
+         'Se pedir'#225' una carpeta de destino y se crear'#225' all'#237' un archivo .fdb ' +
+         'nuevo, restaurando la copia completa base y esta copia incremental.' +
+         sLineBreak + sLineBreak +
+         'La base de datos original NO se abrir'#225' ni se modificar'#225'. Las ' +
+         'copias tampoco se modificar'#225'n.' + sLineBreak + sLineBreak +
+         'La base generada contendr'#225' los datos hasta la fecha de esta copia ' +
+         'incremental del ' + FormatDateTime('dd/mm/yyyy hh:nn', Run.StartedAt) +
+         ', no los cambios posteriores ni las incrementales posteriores.';
+   end;
+   if MessageBox(Handle, PChar(MessageText), 'FirebirdBackups',
+      MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
+      Exit;
+   end;
+
+   DirectoryDialog := TFileOpenDialog.Create(Self);
+   try
+      DirectoryDialog.Title :=
+         'Seleccionar carpeta para la base de datos generada';
+      DirectoryDialog.Options := [fdoPickFolders, fdoPathMustExist,
+         fdoForceFileSystem];
+      if TDirectory.Exists(Run.DestinationPath) then begin
+         DirectoryDialog.DefaultFolder := Run.DestinationPath;
+      end
+      else begin
+         BackupDirectory := ExtractFileDir(Run.BackupFilePath);
+         if TDirectory.Exists(BackupDirectory) then begin
+            DirectoryDialog.DefaultFolder := BackupDirectory;
+         end;
+      end;
+      if not DirectoryDialog.Execute then begin
+         Exit;
+      end;
+      RestoreDirectory := DirectoryDialog.FileName;
+   finally
+      DirectoryDialog.Free;
+   end;
+
+   if not CanStartRestore(DatabaseId) then begin
+      Exit;
+   end;
+   RestoreResult := Default(TBackupRestoreResult);
+   Screen.Cursor := crHourGlass;
+   StatusBar.SimpleText := 'Generando base de datos...';
+   try
+      try
+         RestoreResult := RestoreBackupRun(FConfigurationDatabase,
+            DatabaseId, RunId, RestoreDirectory);
+      except
+         on E: Exception do begin
+            RestoreResult := Default(TBackupRestoreResult);
+            RestoreResult.ErrorMessage := E.Message;
+         end;
+      end;
+   finally
+      Screen.Cursor := crDefault;
+      StatusBar.SimpleText := 'Ready';
+   end;
+
+   DetailText := '';
+   if RestoreResult.RestoredDatabasePath <> '' then begin
+      DetailText := 'Archivo generado: ' +
+         RestoreResult.RestoredDatabasePath;
+   end;
+   if Length(RestoreResult.BackupFilePaths) > 0 then begin
+      if DetailText <> '' then begin
+         DetailText := DetailText + sLineBreak;
+      end;
+      DetailText := DetailText + 'Archivos de copia:';
+   end;
+   for Index := Low(RestoreResult.BackupFilePaths) to
+      High(RestoreResult.BackupFilePaths) do begin
+      DetailText := DetailText + sLineBreak + '  ' +
+         RestoreResult.BackupFilePaths[Index];
+   end;
+   if RestoreResult.Diagnostics <> '' then begin
+      if DetailText <> '' then begin
+         DetailText := DetailText + sLineBreak;
+      end;
+      DetailText := DetailText + RestoreResult.Diagnostics;
+   end;
+
+   if RestoreResult.Success then begin
+      AddRestoreLog(DatabaseId, DatabaseName, CActivitySeveritySuccess,
+         'Base de datos generada manualmente desde una copia ' +
+         IfThen(IsFull, 'completa', 'incremental') + '.', DetailText);
+      ReloadActivityLog(True);
+      MessageBox(Handle,
+         PChar('Base de datos generada correctamente.' + sLineBreak +
+            sLineBreak + 'Archivo:' + sLineBreak +
+            RestoreResult.RestoredDatabasePath + sLineBreak + sLineBreak +
+            'La base de datos original no se ha modificado.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+   end
+   else begin
+      ErrorText := RestoreResult.ErrorMessage;
+      if ErrorText = '' then begin
+         ErrorText := 'Error desconocido.';
+      end;
+      if DetailText <> '' then begin
+         DetailText := DetailText + sLineBreak;
+      end;
+      AddRestoreLog(DatabaseId, DatabaseName, CActivitySeverityError,
+         'No se pudo generar la base de datos desde la copia seleccionada.',
+         DetailText + 'Error: ' + ErrorText);
+      ReloadActivityLog(True);
+      MessageBox(Handle,
+         PChar('No se pudo generar la base de datos.' + sLineBreak +
+            sLineBreak + ErrorText),
+         'FirebirdBackups', MB_OK or MB_ICONERROR);
    end;
 end;
 
@@ -702,6 +948,24 @@ end;
 procedure TMainForm.FileExitMenuItemClick(Sender: TObject);
 begin
    Close;
+end;
+
+function TMainForm.FindBackupRun(ADatabaseId, ARunId: Integer;
+   out ARun: TBackupRunInfo): Boolean;
+var
+   Index : Integer;
+   Runs  : TBackupRunInfos;
+begin
+   Result := False;
+   ARun := Default(TBackupRunInfo);
+   Runs := FConfigurationDatabase.GetSuccessfulBackupRuns(ADatabaseId, True);
+   for Index := Low(Runs) to High(Runs) do begin
+      if Runs[Index].RunId = ARunId then begin
+         ARun := Runs[Index];
+         Result := True;
+         Exit;
+      end;
+   end;
 end;
 
 function TMainForm.GetDatabaseNodeId(ANode: TTreeNode): Integer;
@@ -1021,6 +1285,14 @@ begin
       MessageBox(Handle,
          PChar('Hay una copia en curso. Espere a que termine para cerrar la aplicaci'#243'n.'),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+   end
+   else if (FBackupVerification <> nil) and
+      FBackupVerification.IsRunning then begin
+      CanClose := False;
+      MessageBox(Handle,
+         PChar('Hay una verificaci'#243'n de restauraci'#243'n en curso. ' +
+            'Espere a que termine para cerrar la aplicaci'#243'n.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end;
 end;
 
@@ -1144,7 +1416,13 @@ begin
    UpdateFirebirdServerStatus;
    if FBackupScheduler <> nil then begin
       FBackupScheduler.Check(Now);
-      FBackupScheduler.StartPending;
+      if (FBackupVerification = nil) or
+         (not FBackupVerification.IsRunning) then begin
+         FBackupScheduler.StartPending;
+      end;
+   end;
+   if FBackupVerification <> nil then begin
+      FBackupVerification.Check(Now);
    end;
 end;
 

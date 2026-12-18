@@ -68,6 +68,12 @@ begin
    else if SameText(ACategory, 'retention') then begin
       Result := 'Retenci'#243'n';
    end
+   else if SameText(ACategory, 'restore') then begin
+      Result := 'Restauraci'#243'n';
+   end
+   else if SameText(ACategory, 'verify') then begin
+      Result := 'Verificaci'#243'n';
+   end
    else begin
       Result := ACategory;
    end;

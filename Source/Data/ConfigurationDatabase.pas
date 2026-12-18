@@ -89,6 +89,8 @@ type
     function GetDatabases: TDatabaseReferences;
     function GetLatestSuccessfulFullBackup(ADatabaseId: Integer;
       out ARun: TBackupRunReference): Boolean;
+    function GetLatestVerificationAt(ADatabaseId: Integer;
+      out ADateTime: TDateTime): Boolean;
     function GetLatestActivityLogId: Integer;
     function GetSchedulerLastCheckedAt(out ADateTime: TDateTime): Boolean;
     function GetSuccessfulBackupRuns(ADatabaseId: Integer;
@@ -728,6 +730,33 @@ begin
          ARun.BackupFilePath :=
             Query.FieldByName('BACKUP_FILE_PATH').AsString;
          Result := True;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
+function TConfigurationDatabase.GetLatestVerificationAt(ADatabaseId: Integer;
+   out ADateTime: TDateTime): Boolean;
+var
+   Query : TFDQuery;
+begin
+   Result := False;
+   ADateTime := 0;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT MAX(LOGGED_AT) AS LAST_VERIFICATION ' +
+         'FROM   ACTIVITY_LOG ' +
+         'WHERE  DB_ID = :prmDB_ID AND CATEGORY = :prmCATEGORY';
+      Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+      Query.ParamByName('prmCATEGORY').AsString := 'verify';
+      Query.Open;
+      if (not Query.Eof) and
+         (not Query.FieldByName('LAST_VERIFICATION').IsNull) then begin
+         Result := ParseStoredDateTime(
+            Query.FieldByName('LAST_VERIFICATION').AsString, ADateTime);
       end;
    finally
       Query.Free;

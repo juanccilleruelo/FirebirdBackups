@@ -728,6 +728,10 @@ object MainForm: TMainForm
       Caption = 'Copia'
       Enabled = False
     end
+    object RestoreBackupMenuItem: TMenuItem
+      Caption = 'Generar base de datos a partir de esta copia'
+      OnClick = RestoreBackupMenuItemClick
+    end
     object BackupContextMenuSeparator: TMenuItem
       Caption = '-'
     end

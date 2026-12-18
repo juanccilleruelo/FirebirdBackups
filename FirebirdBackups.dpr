@@ -17,6 +17,7 @@ uses
    NBackupExecutor in 'Source\Backup\NBackupExecutor.pas',
    BackupRuntime in 'Source\Backup\BackupRuntime.pas',
    BackupRetention in 'Source\Backup\BackupRetention.pas',
+   BackupRestore in 'Source\Backup\BackupRestore.pas',
    BackupScheduler in 'Source\Backup\BackupScheduler.pas',
    ConfigurationDatabase in 'Source\Data\ConfigurationDatabase.pas',
    ActivityLog in 'Source\Forms\ActivityLog.pas' {ActivityLogForm},

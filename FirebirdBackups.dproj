@@ -90,6 +90,7 @@
         <DCCReference Include="Source\Backup\NBackupExecutor.pas"/>
         <DCCReference Include="Source\Backup\BackupRuntime.pas"/>
         <DCCReference Include="Source\Backup\BackupRetention.pas"/>
+        <DCCReference Include="Source\Backup\BackupRestore.pas"/>
         <DCCReference Include="Source\Backup\BackupScheduler.pas"/>
         <DCCReference Include="Source\Data\ConfigurationDatabase.pas"/>
         <DCCReference Include="Source\Forms\ActivityLog.pas">

@@ -31,6 +31,18 @@ type
     ErrorMessage   : string;
   end;
 
+  TNBackupRestoreResult = record
+    ProcessStarted : Boolean;
+    Success        : Boolean;
+    ExitCode       : Integer;
+    StartedAt      : TDateTime;
+    FinishedAt     : TDateTime;
+    RestoredDatabasePath: string;
+    StandardOutput : string;
+    StandardError  : string;
+    ErrorMessage   : string;
+  end;
+
   TFirebirdConnectionCheckResult = record
     ProcessStarted : Boolean;
     Success        : Boolean;
@@ -42,8 +54,16 @@ type
 function CheckFirebirdConnection(const AIsqlPath, ADatabasePath: string;
    const ACredential: TFirebirdCredential): TFirebirdConnectionCheckResult;
 function BuildNBackupDiagnostics(const AResult: TNBackupResult): string;
+function BuildNBackupRestoreDiagnostics(
+   const AResult: TNBackupRestoreResult): string;
+function CheckRestoredDatabase(const AIsqlPath, ADatabasePath: string;
+   const ACredential: TFirebirdCredential): TFirebirdConnectionCheckResult;
 function RunNBackup(const AExecutablePath: string;
    const ARequest: TNBackupRequest): TNBackupResult;
+function RunNBackupRestore(const AExecutablePath,
+   ARestoredDatabasePath: string;
+   const ABackupFiles: array of string): TNBackupRestoreResult;
+function SafeFileNamePart(const AValue: string): string;
 
 implementation
 
@@ -71,7 +91,7 @@ begin
    end;
 end;
 
-function MakeSafeFilePart(const AValue: string): string;
+function SafeFileNamePart(const AValue: string): string;
 const
    InvalidChars = ['<', '>', ':', '"', '/', '\', '|', '?', '*'];
 var
@@ -116,9 +136,9 @@ begin
       LevelText := 'INC';
    end;
 
-   BaseName := MakeSafeFilePart(ARequest.DatabaseName);
+   BaseName := SafeFileNamePart(ARequest.DatabaseName);
    if Trim(ARequest.DatabaseName) = '' then begin
-      BaseName := MakeSafeFilePart(
+      BaseName := SafeFileNamePart(
          TPath.GetFileNameWithoutExtension(ARequest.DatabasePath));
    end;
 
@@ -536,6 +556,96 @@ begin
    end;
 end;
 
+function RunNBackupRestore(const AExecutablePath,
+   ARestoredDatabasePath: string;
+   const ABackupFiles: array of string): TNBackupRestoreResult;
+var
+   CommandLine      : string;
+   EnvironmentBlock : string;
+   Index            : Integer;
+   ProcessResult    : TProcessRunResult;
+   TargetDirectory  : string;
+   ToolsDirectory   : string;
+begin
+   Result := Default(TNBackupRestoreResult);
+   Result.ExitCode := -1;
+   Result.StartedAt := Now;
+   Result.FinishedAt := Result.StartedAt;
+   Result.RestoredDatabasePath := ARestoredDatabasePath;
+
+   if not FileExists(AExecutablePath) then begin
+      Result.ErrorMessage :=
+         'No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.';
+      Exit;
+   end;
+   if Trim(ARestoredDatabasePath) = '' then begin
+      Result.ErrorMessage := 'No se indic'#243' el archivo de base de datos de destino.';
+      Exit;
+   end;
+   if FileExists(ARestoredDatabasePath) then begin
+      Result.ErrorMessage := 'El archivo de destino ya existe.';
+      Exit;
+   end;
+   TargetDirectory := TPath.GetDirectoryName(ARestoredDatabasePath);
+   if (TargetDirectory = '') or (not TDirectory.Exists(TargetDirectory)) then begin
+      Result.ErrorMessage := 'El directorio de destino no existe o no es v'#225'lido.';
+      Exit;
+   end;
+   if Length(ABackupFiles) = 0 then begin
+      Result.ErrorMessage := 'No hay archivos de copia para restaurar.';
+      Exit;
+   end;
+   for Index := Low(ABackupFiles) to High(ABackupFiles) do begin
+      if not FileExists(ABackupFiles[Index]) then begin
+         Result.ErrorMessage := 'No se encontr'#243' el archivo de copia: ' +
+            ABackupFiles[Index];
+         Exit;
+      end;
+      if TFile.GetSize(ABackupFiles[Index]) = 0 then begin
+         Result.ErrorMessage := 'El archivo de copia est'#225' vac'#237'o: ' +
+            ABackupFiles[Index];
+         Exit;
+      end;
+   end;
+
+   CommandLine := QuoteArgument(AExecutablePath) + ' -R ' +
+      QuoteArgument(ARestoredDatabasePath);
+   for Index := Low(ABackupFiles) to High(ABackupFiles) do begin
+      CommandLine := CommandLine + ' ' + QuoteArgument(ABackupFiles[Index]);
+   end;
+   EnvironmentBlock := BuildEnvironmentBlock('', '');
+   ToolsDirectory := ExtractFileDir(AExecutablePath);
+
+   ProcessResult := RunHiddenProcess(AExecutablePath, CommandLine,
+      EnvironmentBlock, ToolsDirectory);
+   Result.ProcessStarted := ProcessResult.ProcessStarted;
+   Result.ExitCode := ProcessResult.ExitCode;
+   Result.StandardOutput := ProcessResult.StandardOutput;
+   Result.StandardError := ProcessResult.StandardError;
+   Result.ErrorMessage := ProcessResult.ErrorMessage;
+   Result.FinishedAt := Now;
+
+   if not Result.ProcessStarted then begin
+      Exit;
+   end;
+   if Result.ErrorMessage <> '' then begin
+      Exit;
+   end;
+
+   Result.Success := Result.ExitCode = 0;
+   if Result.Success and
+      (not FileExists(ARestoredDatabasePath) or
+       (TFile.GetSize(ARestoredDatabasePath) = 0)) then begin
+      Result.Success := False;
+      Result.ErrorMessage :=
+         'nbackup finaliz'#243' correctamente, pero no se gener'#243' la base de datos.';
+   end
+   else if not Result.Success then begin
+      Result.ErrorMessage := 'nbackup finaliz'#243' con c'#243'digo ' +
+         IntToStr(Result.ExitCode) + '.';
+   end;
+end;
+
 function BuildNBackupDiagnostics(const AResult: TNBackupResult): string;
 begin
    Result := '';
@@ -563,7 +673,35 @@ begin
    end;
 end;
 
-function TryWriteConnectionScript(const ADirectory: string;
+function BuildNBackupRestoreDiagnostics(
+   const AResult: TNBackupRestoreResult): string;
+begin
+   Result := '';
+   if AResult.ErrorMessage <> '' then begin
+      Result := AResult.ErrorMessage;
+   end;
+   if Trim(AResult.StandardError) <> '' then begin
+      if Result <> '' then begin
+         Result := Result + sLineBreak;
+      end;
+      Result := Result + Trim(AResult.StandardError);
+   end;
+   if Trim(AResult.StandardOutput) <> '' then begin
+      if Result <> '' then begin
+         Result := Result + sLineBreak;
+      end;
+      Result := Result + Trim(AResult.StandardOutput);
+   end;
+   if AResult.ProcessStarted then begin
+      if Result <> '' then begin
+         Result := Result + sLineBreak;
+      end;
+      Result := Result + 'C'#243'digo de salida: ' +
+         IntToStr(AResult.ExitCode);
+   end;
+end;
+
+function TryWriteSqlScript(const ADirectory, AScriptText: string;
    out AFileName: string): Boolean;
 var
    Guid : TGUID;
@@ -577,16 +715,14 @@ begin
       CreateGUID(Guid);
       AFileName := TPath.Combine(ADirectory,
          'fbcheck_' + GUIDToString(Guid) + '.sql');
-      TFile.WriteAllText(AFileName,
-         'SELECT 1 FROM RDB$DATABASE;' + sLineBreak +
-         'QUIT;' + sLineBreak, TEncoding.ASCII);
+      TFile.WriteAllText(AFileName, AScriptText, TEncoding.ASCII);
       Result := True;
    except
       AFileName := '';
    end;
 end;
 
-function CheckFirebirdConnection(const AIsqlPath, ADatabasePath: string;
+function RunIsqlScriptCheck(const AIsqlPath, ADatabasePath, AScriptText: string;
    const ACredential: TFirebirdCredential): TFirebirdConnectionCheckResult;
 var
    CommandLine      : string;
@@ -622,8 +758,8 @@ begin
    except
       TempDirectory := '';
    end;
-   if not TryWriteConnectionScript(TempDirectory, ScriptFile) then begin
-      if not TryWriteConnectionScript(ExtractFilePath(ParamStr(0)),
+   if not TryWriteSqlScript(TempDirectory, AScriptText, ScriptFile) then begin
+      if not TryWriteSqlScript(ExtractFilePath(ParamStr(0)), AScriptText,
          ScriptFile) then begin
          Result.ErrorMessage :=
             'No se pudo preparar la comprobaci'#243'n de conexi'#243'n.';
@@ -702,6 +838,59 @@ begin
             { Ignore cleanup failures of the temporary SQL file. }
          end;
       end;
+   end;
+end;
+
+function BuildConnectionCheckScript: string;
+begin
+   Result :=
+      'SELECT 1 FROM RDB$DATABASE;' + sLineBreak +
+      'QUIT;' + sLineBreak;
+end;
+
+function BuildRestoredDatabaseCheckScript: string;
+begin
+   Result :=
+      'SET TERM ^ ;' + sLineBreak +
+      'EXECUTE BLOCK AS' + sLineBreak +
+      'DECLARE VARIABLE TABLE_NAME VARCHAR(63);' + sLineBreak +
+      'DECLARE VARIABLE CHECK_VALUE INTEGER;' + sLineBreak +
+      'BEGIN' + sLineBreak +
+      '  FOR SELECT TRIM(RDB$RELATION_NAME) FROM RDB$RELATIONS' +
+      sLineBreak +
+      '      WHERE RDB$SYSTEM_FLAG = 0 AND RDB$RELATION_TYPE = 0' +
+      sLineBreak +
+      '      INTO :TABLE_NAME' + sLineBreak +
+      '  DO' + sLineBreak +
+      '  BEGIN' + sLineBreak +
+      '    EXECUTE STATEMENT ''SELECT COALESCE((SELECT FIRST 1 1 FROM "'' || ' +
+      sLineBreak +
+      '      REPLACE(:TABLE_NAME, ''"'', ''""'') || ''"), 0) FROM RDB$DATABASE''' +
+      sLineBreak +
+      '      INTO :CHECK_VALUE;' + sLineBreak +
+      '  END' + sLineBreak +
+      'END^' + sLineBreak +
+      'SET TERM ; ^' + sLineBreak +
+      'SELECT 1 FROM RDB$DATABASE;' + sLineBreak +
+      'QUIT;' + sLineBreak;
+end;
+
+function CheckFirebirdConnection(const AIsqlPath, ADatabasePath: string;
+   const ACredential: TFirebirdCredential): TFirebirdConnectionCheckResult;
+begin
+   Result := RunIsqlScriptCheck(AIsqlPath, ADatabasePath,
+      BuildConnectionCheckScript, ACredential);
+end;
+
+function CheckRestoredDatabase(const AIsqlPath, ADatabasePath: string;
+   const ACredential: TFirebirdCredential): TFirebirdConnectionCheckResult;
+begin
+   Result := RunIsqlScriptCheck(AIsqlPath, ADatabasePath,
+      BuildRestoredDatabaseCheckScript, ACredential);
+   if (not Result.Success) and
+      (Result.ErrorMessage = 'No se pudo comprobar la conexi'#243'n con Firebird.') then begin
+      Result.ErrorMessage :=
+         'No se pudo comprobar la base de datos restaurada con Firebird.';
    end;
 end;
 

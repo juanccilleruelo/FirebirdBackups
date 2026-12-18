@@ -8,8 +8,9 @@ La aplicación orquesta las utilidades oficiales de Firebird (`gbak` y `nbackup`
 
 Proyecto en desarrollo activo. La versión actual registra bases, configura y
 ejecuta copias físicas con `nbackup` (manuales y programadas), aplica
-retención y mantiene un registro de actividad. Las copias lógicas con `gbak`
-y la verificación de restauraciones están pendientes.
+retención, genera bases de datos restauradas y realiza una verificación
+funcional periódica de la última cadena. Las copias lógicas con `gbak` están
+pendientes.
 
 El plan inicial está disponible en [PLAN.md](PLAN.md) y las reglas de trabajo específicas del producto en [`.agents/skills/firebird-backup-manager/SKILL.md`](.agents/skills/firebird-backup-manager/SKILL.md).
 
@@ -21,7 +22,8 @@ El plan inicial está disponible en [PLAN.md](PLAN.md) y las reglas de trabajo e
 - Programar copias y aplicar retención, respetando las dependencias de las cadenas incrementales.
 - Usar destinos locales, compartidos de red o carpetas sincronizadas.
 - Conservar el historial reciente de cada ejecución: fechas, duración, tamaño, resultado y diagnóstico saneado.
-- Restaurar guiado exclusivamente hacia una ubicación nueva.
+- Restaurar manualmente una copia completa o incremental en una carpeta elegida,
+  generando siempre un archivo nuevo.
 - Restaurar periódicamente en un entorno temporal y validar que la copia es utilizable.
 - Alertar por espacio insuficiente, fallo, timeout, destino no accesible o antigüedad excesiva de la última copia correcta.
 
@@ -66,6 +68,14 @@ el historial de ejecuciones, no se deduce del nombre del fichero.
 Si se desea priorizar el orden por nombre de base de datos, la forma recomendada
 es configurar un directorio de destino diferente para cada base.
 
+Las bases generadas manualmente se nombran así:
+
+```text
+<nombre>_DB<id>_RESTORE_F<completa>[_I<incremental>]_AAAAMMDD_HHNNSS.fdb
+```
+
+Si el nombre ya existe se añade un sufijo `_2`, `_3`, etc.
+
 ## Agenda y copias programadas
 
 Cada base dispone de una agenda con:
@@ -106,6 +116,30 @@ Los botones **Ejecutar ahora** realizan la copia inmediatamente, aunque la
 agenda esté desactivada. La incremental exige una copia completa previa dentro
 del directorio de destino.
 
+## Restauración manual
+
+Con clic derecho sobre una copia completa o incremental se puede elegir:
+
+- **Generar base de datos a partir de esta copia** para una copia completa.
+- **Generar base de datos hasta este punto** para una copia incremental.
+
+El mensaje de confirmación indica que la base de datos original no se abrirá ni
+se modificará y que las copias tampoco se modificarán. A continuación se pide
+una carpeta de destino, que por defecto es la carpeta donde están las copias de
+esa base de datos. La operación crea un archivo `.fdb` nuevo en esa carpeta; no
+registra la base generada en el árbol ni sobrescribe archivos existentes.
+
+La restauración usa `nbackup -R`:
+
+- Una copia completa se restaura directamente desde su archivo `.nbk`.
+- Una copia incremental restaura la copia completa base y esa incremental. Al
+  ser las incrementales actuales de nivel 1 respecto a la completa, no se
+  incluyen las incrementales posteriores.
+
+La base generada refleja los datos en la fecha de la copia, no los cambios
+posteriores. La operación queda en el registro de actividad con la categoría
+**Restauración**.
+
 ## Credenciales
 
 Las credenciales se guardan por base en el Administrador de credenciales de
@@ -145,6 +179,36 @@ completamente retiradas más antiguas que sobren se eliminan de `BACKUP_RUNS`;
 nunca se eliminan cadenas activas. Esta limpieza se aplica tras la retención y
 también al arrancar, y no modifica el registro de actividad.
 
+## Verificación automática de restauración
+
+Cada base de datos registrada se verifica automáticamente cada **7 días**
+mientras FirebirdBackups esté abierto. La primera vez que no hay una
+verificación previa en el registro de actividad se intenta en el siguiente ciclo
+del temporizador de la aplicación (unos 30 segundos después de abrirla).
+
+La comprobación toma la última copia correcta activa de la base de datos y
+restaura su cadena (la completa y, si procede, su incremental más reciente) en
+una carpeta temporal única. Después:
+
+1. Comprueba que `nbackup -R` termina correctamente y genera la base.
+2. Abre la base restaurada con `isql` usando las credenciales guardadas.
+3. Recorre todas las tablas de usuario y comprueba que se puede consultar cada
+   una de ellas. Intenta leer la primera fila de cada tabla; las tablas vacías
+   también deben poder consultarse sin error. No usa recuentos de registros ni
+   compara datos con la base original.
+4. Elimina exclusivamente la carpeta temporal creada por la propia verificación.
+
+No se modifica la base de datos original ni se crean marcas o registros en ella.
+La base restaurada es una instantánea histórica, por lo que no se compara con los
+datos actuales de producción. El resultado se registra en la actividad con la
+categoría **Verificación**, indicando las copias utilizadas, el resultado y el
+detalle de la comprobación. La operación requiere que el servidor Firebird esté
+en ejecución, que existan credenciales guardadas y que `nbackup` e `isql` estén
+disponibles. Si falta alguno de estos requisitos se registra un aviso.
+
+El detalle completo del criterio y de sus limitaciones está en
+[RESTAURACION.md](RESTAURACION.md).
+
 ## Registro de actividad
 
 El registro de actividad se muestra en la zona principal de la ventana,
@@ -163,10 +227,11 @@ programación, sus credenciales guardadas, su historial de ejecuciones y todas
 sus entradas en el registro de actividad. Los archivos de copia y la base de
 datos no se borran.
 
-- Verde: copia, conexión o limpieza completada correctamente.
+- Verde: copia, conexión, restauración, verificación o limpieza completada
+  correctamente.
 - Naranja: avisos o tareas que requieren atención, como ejecuciones perdidas u
   omitidas.
-- Rojo: fallos de ejecución, conexión o retención.
+- Rojo: fallos de ejecución, conexión, retención, restauración o verificación.
 
 ## Progreso de las copias
 
@@ -204,9 +269,9 @@ La interfaz de usuario, la lógica de políticas, la persistencia, la ejecución
 ## Próximos pasos
 
 1. Implementar copias lógicas con `gbak`.
-2. Implementar la restauración guiada y la verificación periódica.
-3. Integrar la agenda con el Programador de tareas de Windows o con un servicio.
-4. Añadir una vista previa y una limpieza manual de la retención.
+2. Integrar la agenda con el Programador de tareas de Windows o con un servicio.
+3. Añadir una vista previa y una limpieza manual de la retención.
+4. Permitir configurar desde la interfaz el intervalo de verificación.
 
 ## Referencias
 
