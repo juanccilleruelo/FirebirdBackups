@@ -2,7 +2,7 @@ object ScheduleForm: TScheduleForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Configuraci'#243'n de copias'
-  ClientHeight = 520
+  ClientHeight = 540
   ClientWidth = 620
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -253,9 +253,17 @@ object ScheduleForm: TScheduleForm
     Caption = 'Listo'
     EllipsisPosition = epEndEllipsis
   end
+  object BackupProgressBar: TProgressBar
+    Left = 20
+    Top = 462
+    Width = 580
+    Height = 17
+    TabOrder = 8
+    Visible = False
+  end
   object AcceptButton: TButton
     Left = 416
-    Top = 476
+    Top = 496
     Width = 84
     Height = 27
     Caption = 'Aceptar'
@@ -265,12 +273,19 @@ object ScheduleForm: TScheduleForm
   end
   object CancelButton: TButton
     Left = 516
-    Top = 476
+    Top = 496
     Width = 84
     Height = 27
     Caption = 'Cancelar'
     Cancel = True
     ModalResult = 2
     TabOrder = 7
+  end
+  object ProgressTimer: TTimer
+    Enabled = False
+    Interval = 250
+    OnTimer = ProgressTimerTimer
+    Left = 24
+    Top = 24
   end
 end

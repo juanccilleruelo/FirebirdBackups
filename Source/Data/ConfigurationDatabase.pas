@@ -14,6 +14,31 @@ type
 
   TDatabaseReferences = array of TDatabaseReference;
 
+  TBackupRunInfo = record
+    RunId           : Integer;
+    BackupLevel     : Integer;
+    ChainBaseRunId  : Integer;
+    DestinationPath : string;
+    BackupFilePath  : string;
+    StartedAt       : TDateTime;
+    FinishedAt      : TDateTime;
+  end;
+
+  TBackupRunInfos = array of TBackupRunInfo;
+
+  TActivityLogEntry = record
+    LogId        : Integer;
+    LoggedAt     : TDateTime;
+    DatabaseId   : Integer;
+    DatabaseName : string;
+    Severity     : string;
+    Category     : string;
+    Message      : string;
+    Detail       : string;
+  end;
+
+  TActivityLogEntries = array of TActivityLogEntry;
+
   TBackupSchedule = record
     DatabaseId         : Integer;
     Active             : Boolean;
@@ -23,6 +48,7 @@ type
     FullBackupTime     : string;
     IncrementalTime    : string;
     RetentionChains    : Integer;
+    UpdatedAt          : TDateTime;
   end;
 
   TBackupRunReference = record
@@ -38,25 +64,42 @@ type
     FConnection: TFDConnection;
     procedure BackfillBackupSchedules;
     procedure CreateSchema;
+    procedure EnsureBackupRunsRetiredColumn;
+    function HasColumn(const ATableName, AColumnName: string): Boolean;
   public
     constructor Create;
     destructor Destroy; override;
+    procedure AddActivityLog(ADatabaseId: Integer;
+      const ADatabaseName, ASeverity, ACategory, AMessage, ADetail: string;
+      ARunId: Integer = 0);
     function AddDatabase(const ADisplayName, ADatabasePath: string): Boolean;
     procedure AddBackupRun(ADatabaseId, ABackupLevel, AChainBaseRunId: Integer;
       const ADestinationPath, ABackupFilePath: string;
       AStartedAt, AFinishedAt: TDateTime; AExitCode: Integer;
       const AOutcome, ADiagnostics: string);
     function DeleteDatabase(ADatabaseId: Integer): Boolean;
+    function GetActivityLogEntries(ALimit: Integer;
+      ADatabaseId: Integer = 0): TActivityLogEntries;
     function GetBackupSchedule(ADatabaseId: Integer): TBackupSchedule;
     function GetDatabaseById(ADatabaseId: Integer;
       out ADatabaseReference: TDatabaseReference): Boolean;
     function GetDatabases: TDatabaseReferences;
     function GetLatestSuccessfulFullBackup(ADatabaseId: Integer;
       out ARun: TBackupRunReference): Boolean;
+    function GetLatestActivityLogId: Integer;
+    function GetSchedulerLastCheckedAt(out ADateTime: TDateTime): Boolean;
+    function GetSuccessfulBackupRuns(ADatabaseId: Integer): TBackupRunInfos;
     procedure Initialize;
+    procedure RetireBackupRuns(const ARunIds: array of Integer);
     procedure SaveBackupSchedule(const ASchedule: TBackupSchedule);
+    procedure SetSchedulerLastCheckedAt(ADateTime: TDateTime);
     property DatabaseFileName: string read FDatabaseFileName;
   end;
+
+const
+  CActivitySeveritySuccess = 'success';
+  CActivitySeverityWarning = 'warning';
+  CActivitySeverityError   = 'error';
 
 implementation
 
@@ -117,6 +160,7 @@ const
       '   EXIT_CODE            INTEGER,                                      ' +
       '   OUTCOME              TEXT NOT NULL,                                ' +
       '   DIAGNOSTICS          TEXT NOT NULL DEFAULT ' + #39#39 + ', ' +
+      '   RETIRED_AT           TEXT,                                         ' +
       '   CONSTRAINT FK_BACKUP_RUNS_DATABASE                                 ' +
       '      FOREIGN KEY (DB_ID) REFERENCES DATABASES (DB_ID)                ' +
       '      ON DELETE CASCADE,                                              ' +
@@ -125,10 +169,78 @@ const
       '      ON DELETE SET NULL                                              ' +
       ')';
 
+   CCreateActivityLogTable =
+      'CREATE TABLE IF NOT EXISTS ACTIVITY_LOG (                                 ' +
+      '   LOG_ID        INTEGER PRIMARY KEY AUTOINCREMENT,                       ' +
+      '   LOGGED_AT     TEXT NOT NULL,                                           ' +
+      '   DB_ID         INTEGER,                                                 ' +
+      '   DATABASE_NAME TEXT NOT NULL DEFAULT ' + #39#39 + ',                   ' +
+      '   SEVERITY      TEXT NOT NULL                                           ' +
+      '      CHECK (SEVERITY IN (' + #39'success'#39 + ', ' +
+      #39'warning'#39 + ', ' + #39'error'#39 + ')),                                ' +
+      '   CATEGORY      TEXT NOT NULL DEFAULT ' + #39#39 + ',                   ' +
+      '   MESSAGE       TEXT NOT NULL,                                           ' +
+      '   DETAIL        TEXT NOT NULL DEFAULT ' + #39#39 + ',                   ' +
+      '   RUN_ID        INTEGER                                                  ' +
+      ')';
+
+   CCreateSchedulerStateTable =
+      'CREATE TABLE IF NOT EXISTS SCHEDULER_STATE (      ' +
+      '   STATE_ID        INTEGER PRIMARY KEY            ' +
+      '      CHECK (STATE_ID = 1),                        ' +
+      '   LAST_CHECKED_AT TEXT NOT NULL                   ' +
+      ')';
+
    CBackfillBackupSchedules =
       'INSERT OR IGNORE INTO BACKUP_SCHEDULES (DB_ID, UPDATED_AT) ' +
       'SELECT DB_ID, ADDED_AT FROM DATABASES';
    CLocalDateTimeFormat = 'yyyy"-"mm"-"dd" "hh":"nn":"ss';
+
+function ParseStoredDateTime(const AText: string;
+   out ADateTime: TDateTime): Boolean;
+var
+   DatePart   : TDateTime;
+   DayValue   : Integer;
+   HourValue  : Integer;
+   MinuteValue: Integer;
+   MonthValue : Integer;
+   SecondValue: Integer;
+   TimePart   : TDateTime;
+   YearValue  : Integer;
+begin
+   Result := False;
+   ADateTime := 0;
+   if (Length(AText) < 19) or (AText[5] <> '-') or (AText[8] <> '-') or
+      (AText[11] <> ' ') or (AText[14] <> ':') or (AText[17] <> ':') then begin
+      Exit;
+   end;
+   if not TryStrToInt(Copy(AText, 1, 4), YearValue) then begin
+      Exit;
+   end;
+   if not TryStrToInt(Copy(AText, 6, 2), MonthValue) then begin
+      Exit;
+   end;
+   if not TryStrToInt(Copy(AText, 9, 2), DayValue) then begin
+      Exit;
+   end;
+   if not TryStrToInt(Copy(AText, 12, 2), HourValue) then begin
+      Exit;
+   end;
+   if not TryStrToInt(Copy(AText, 15, 2), MinuteValue) then begin
+      Exit;
+   end;
+   if not TryStrToInt(Copy(AText, 18, 2), SecondValue) then begin
+      Exit;
+   end;
+   if not TryEncodeDate(YearValue, MonthValue, DayValue, DatePart) then begin
+      Exit;
+   end;
+   if not TryEncodeTime(HourValue, MinuteValue, SecondValue, 0, TimePart) then begin
+      Exit;
+   end;
+   ADateTime := DatePart + TimePart;
+   Result := True;
+end;
 
 constructor TConfigurationDatabase.Create;
 begin
@@ -185,6 +297,50 @@ begin
    end;
 end;
 
+procedure TConfigurationDatabase.AddActivityLog(ADatabaseId: Integer;
+   const ADatabaseName, ASeverity, ACategory, AMessage, ADetail: string;
+   ARunId: Integer);
+var
+   Query : TFDQuery;
+begin
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'INSERT INTO ACTIVITY_LOG (                                  ' +
+         '   LOGGED_AT, DB_ID, DATABASE_NAME, SEVERITY, CATEGORY,     ' +
+         '   MESSAGE, DETAIL, RUN_ID)                                 ' +
+         'VALUES (                                                    ' +
+         '   :prmLOGGED_AT, :prmDB_ID, :prmDATABASE_NAME,             ' +
+         '   :prmSEVERITY, :prmCATEGORY, :prmMESSAGE, :prmDETAIL,     ' +
+         '   :prmRUN_ID)                                              ';
+      Query.ParamByName('prmLOGGED_AT').AsString :=
+         FormatDateTime(CLocalDateTimeFormat, Now);
+      if ADatabaseId > 0 then begin
+         Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+      end
+      else begin
+         Query.ParamByName('prmDB_ID').DataType := ftInteger;
+         Query.ParamByName('prmDB_ID').Value := Null;
+      end;
+      Query.ParamByName('prmDATABASE_NAME').AsString := ADatabaseName;
+      Query.ParamByName('prmSEVERITY'     ).AsString := ASeverity;
+      Query.ParamByName('prmCATEGORY'     ).AsString := ACategory;
+      Query.ParamByName('prmMESSAGE'      ).AsString := AMessage;
+      Query.ParamByName('prmDETAIL'       ).AsString := ADetail;
+      if ARunId > 0 then begin
+         Query.ParamByName('prmRUN_ID').AsInteger := ARunId;
+      end
+      else begin
+         Query.ParamByName('prmRUN_ID').DataType := ftInteger;
+         Query.ParamByName('prmRUN_ID').Value := Null;
+      end;
+      Query.ExecSQL;
+   finally
+      Query.Free;
+   end;
+end;
+
 function TConfigurationDatabase.AddDatabase(const ADisplayName,
    ADatabasePath: string): Boolean;
 var
@@ -233,11 +389,45 @@ begin
    FConnection.ExecSQL(CBackfillBackupSchedules);
 end;
 
+procedure TConfigurationDatabase.EnsureBackupRunsRetiredColumn;
+begin
+   if not HasColumn('BACKUP_RUNS', 'RETIRED_AT') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_RUNS ADD COLUMN RETIRED_AT TEXT');
+   end;
+end;
+
+function TConfigurationDatabase.HasColumn(const ATableName,
+   AColumnName: string): Boolean;
+var
+   Query : TFDQuery;
+begin
+   Result := False;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text := 'PRAGMA table_info(' + QuotedStr(ATableName) + ')';
+      Query.Open;
+      while not Query.Eof do begin
+         if SameText(Query.FieldByName('name').AsString, AColumnName) then begin
+            Result := True;
+            Exit;
+         end;
+         Query.Next;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
 procedure TConfigurationDatabase.CreateSchema;
 begin
    FConnection.ExecSQL(CCreateDatabasesTable);
    FConnection.ExecSQL(CCreateBackupSchedulesTable);
    FConnection.ExecSQL(CCreateBackupRunsTable);
+   FConnection.ExecSQL(CCreateActivityLogTable);
+   FConnection.ExecSQL(CCreateSchedulerStateTable);
+   EnsureBackupRunsRetiredColumn;
    BackfillBackupSchedules;
 end;
 
@@ -258,6 +448,91 @@ begin
    end;
 end;
 
+function TConfigurationDatabase.GetActivityLogEntries(ALimit: Integer;
+   ADatabaseId: Integer): TActivityLogEntries;
+var
+   Index  : Integer;
+   Query  : TFDQuery;
+   Logged : TDateTime;
+begin
+   SetLength(Result, 0);
+   if ALimit < 1 then begin
+      ALimit := 200;
+   end;
+
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      if ADatabaseId > 0 then begin
+         Query.SQL.Text :=
+            'SELECT LOG_ID, LOGGED_AT, DB_ID, DATABASE_NAME, SEVERITY, ' +
+            '       CATEGORY, MESSAGE, DETAIL ' +
+            'FROM   ACTIVITY_LOG ' +
+            'WHERE  DB_ID = :prmDB_ID ' +
+            'ORDER BY LOG_ID DESC ' +
+            'LIMIT :prmLIMIT';
+         Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+      end
+      else begin
+         Query.SQL.Text :=
+            'SELECT LOG_ID, LOGGED_AT, DB_ID, DATABASE_NAME, SEVERITY, ' +
+            '       CATEGORY, MESSAGE, DETAIL ' +
+            'FROM   ACTIVITY_LOG ' +
+            'ORDER BY LOG_ID DESC ' +
+            'LIMIT :prmLIMIT';
+      end;
+      Query.ParamByName('prmLIMIT').AsInteger := ALimit;
+      Query.Open;
+      while not Query.Eof do begin
+         Index := Length(Result);
+         SetLength(Result, Index + 1);
+         Result[Index].LogId := Query.FieldByName('LOG_ID').AsInteger;
+         if ParseStoredDateTime(Query.FieldByName('LOGGED_AT').AsString,
+            Logged) then begin
+            Result[Index].LoggedAt := Logged;
+         end
+         else begin
+            Result[Index].LoggedAt := 0;
+         end;
+         if Query.FieldByName('DB_ID').IsNull then begin
+            Result[Index].DatabaseId := 0;
+         end
+         else begin
+            Result[Index].DatabaseId :=
+               Query.FieldByName('DB_ID').AsInteger;
+         end;
+         Result[Index].DatabaseName :=
+            Query.FieldByName('DATABASE_NAME').AsString;
+         Result[Index].Severity := Query.FieldByName('SEVERITY').AsString;
+         Result[Index].Category := Query.FieldByName('CATEGORY').AsString;
+         Result[Index].Message := Query.FieldByName('MESSAGE').AsString;
+         Result[Index].Detail := Query.FieldByName('DETAIL').AsString;
+         Query.Next;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
+function TConfigurationDatabase.GetLatestActivityLogId: Integer;
+var
+   Query : TFDQuery;
+begin
+   Result := 0;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT COALESCE(MAX(LOG_ID), 0) AS MAX_ID FROM ACTIVITY_LOG';
+      Query.Open;
+      if not Query.Eof then begin
+         Result := Query.FieldByName('MAX_ID').AsInteger;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
 function TConfigurationDatabase.GetBackupSchedule(
    ADatabaseId: Integer): TBackupSchedule;
 var
@@ -271,6 +546,7 @@ begin
    Result.FullBackupTime := '03:00';
    Result.IncrementalTime := '02:00';
    Result.RetentionChains := 2;
+   Result.UpdatedAt := 0;
 
    Query := TFDQuery.Create(nil);
    try
@@ -278,7 +554,8 @@ begin
       Query.SQL.Text :=
          'SELECT IS_ACTIVE, NBACKUP_INCREMENTAL_ENABLED, DESTINATION_PATH, ' +
          '       NBACKUP_FULL_WEEKDAY, NBACKUP_FULL_TIME, ' +
-         '       NBACKUP_INCREMENTAL_TIME, NBACKUP_RETENTION_CHAINS ' +
+         '       NBACKUP_INCREMENTAL_TIME, NBACKUP_RETENTION_CHAINS, ' +
+         '       UPDATED_AT ' +
          'FROM   BACKUP_SCHEDULES ' +
          'WHERE  DB_ID = :prmDB_ID';
       Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
@@ -297,6 +574,10 @@ begin
             Query.FieldByName('NBACKUP_INCREMENTAL_TIME').AsString;
          Result.RetentionChains :=
             Query.FieldByName('NBACKUP_RETENTION_CHAINS').AsInteger;
+         if not ParseStoredDateTime(
+            Query.FieldByName('UPDATED_AT').AsString, Result.UpdatedAt) then begin
+            Result.UpdatedAt := 0;
+         end;
       end;
    finally
       Query.Free;
@@ -381,7 +662,7 @@ begin
          'SELECT RUN_ID, BACKUP_LEVEL, DESTINATION_PATH, BACKUP_FILE_PATH ' +
          'FROM   BACKUP_RUNS ' +
          'WHERE  DB_ID = :prmDB_ID AND BACKUP_LEVEL = 0 AND OUTCOME = ' +
-         #39'success'#39 + ' ' +
+         #39'success'#39 + ' AND RETIRED_AT IS NULL ' +
          'ORDER BY RUN_ID DESC ' +
          'LIMIT 1';
       Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
@@ -400,6 +681,90 @@ begin
    end;
 end;
 
+function TConfigurationDatabase.GetSchedulerLastCheckedAt(
+   out ADateTime: TDateTime): Boolean;
+var
+   Query : TFDQuery;
+begin
+   Result := False;
+   ADateTime := 0;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT LAST_CHECKED_AT FROM SCHEDULER_STATE WHERE STATE_ID = 1';
+      Query.Open;
+      if not Query.Eof then begin
+         if ParseStoredDateTime(Query.FieldByName('LAST_CHECKED_AT').AsString,
+            ADateTime) then begin
+            Result := True;
+         end;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
+function TConfigurationDatabase.GetSuccessfulBackupRuns(
+   ADatabaseId: Integer): TBackupRunInfos;
+var
+   Index      : Integer;
+   Query      : TFDQuery;
+   StartedAt  : TDateTime;
+   FinishedAt : TDateTime;
+begin
+   SetLength(Result, 0);
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT RUN_ID, BACKUP_LEVEL, CHAIN_BASE_RUN_ID, DESTINATION_PATH, ' +
+         '       BACKUP_FILE_PATH, STARTED_AT, FINISHED_AT ' +
+         'FROM   BACKUP_RUNS ' +
+         'WHERE  DB_ID = :prmDB_ID AND OUTCOME = ' + #39'success'#39 +
+         '   AND RETIRED_AT IS NULL ' +
+         'ORDER BY RUN_ID';
+      Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+      Query.Open;
+      while not Query.Eof do begin
+         Index := Length(Result);
+         SetLength(Result, Index + 1);
+         Result[Index].RunId := Query.FieldByName('RUN_ID').AsInteger;
+         Result[Index].BackupLevel :=
+            Query.FieldByName('BACKUP_LEVEL').AsInteger;
+         if Query.FieldByName('CHAIN_BASE_RUN_ID').IsNull then begin
+            Result[Index].ChainBaseRunId := 0;
+         end
+         else begin
+            Result[Index].ChainBaseRunId :=
+               Query.FieldByName('CHAIN_BASE_RUN_ID').AsInteger;
+         end;
+         Result[Index].DestinationPath :=
+            Query.FieldByName('DESTINATION_PATH').AsString;
+         Result[Index].BackupFilePath :=
+            Query.FieldByName('BACKUP_FILE_PATH').AsString;
+         if ParseStoredDateTime(Query.FieldByName('STARTED_AT').AsString,
+            StartedAt) then begin
+            Result[Index].StartedAt := StartedAt;
+         end
+         else begin
+            Result[Index].StartedAt := 0;
+         end;
+         if (not Query.FieldByName('FINISHED_AT').IsNull) and
+            ParseStoredDateTime(Query.FieldByName('FINISHED_AT').AsString,
+               FinishedAt) then begin
+            Result[Index].FinishedAt := FinishedAt;
+         end
+         else begin
+            Result[Index].FinishedAt := 0;
+         end;
+         Query.Next;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
 procedure TConfigurationDatabase.Initialize;
 begin
    FConnection.LoginPrompt := False;
@@ -408,6 +773,40 @@ begin
    FConnection.Connected := True;
    FConnection.ExecSQL('PRAGMA foreign_keys = ON');
    CreateSchema;
+end;
+
+procedure TConfigurationDatabase.RetireBackupRuns(
+   const ARunIds: array of Integer);
+var
+   Index      : Integer;
+   Query      : TFDQuery;
+   RetiredAt  : string;
+begin
+   if Length(ARunIds) = 0 then begin
+      Exit;
+   end;
+   RetiredAt := FormatDateTime(CLocalDateTimeFormat, Now);
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'UPDATE BACKUP_RUNS SET RETIRED_AT = :prmRETIRED_AT ' +
+         'WHERE RUN_ID = :prmRUN_ID';
+      FConnection.StartTransaction;
+      try
+         for Index := Low(ARunIds) to High(ARunIds) do begin
+            Query.ParamByName('prmRUN_ID').AsInteger := ARunIds[Index];
+            Query.ParamByName('prmRETIRED_AT').AsString := RetiredAt;
+            Query.ExecSQL;
+         end;
+         FConnection.Commit;
+      except
+         FConnection.Rollback;
+         raise;
+      end;
+   finally
+      Query.Free;
+   end;
 end;
 
 procedure TConfigurationDatabase.SaveBackupSchedule(
@@ -447,6 +846,27 @@ begin
       Query.ParamByName('prmNBACKUP_INCREMENTAL_TIME'   ).AsString  := ASchedule.IncrementalTime;
       Query.ParamByName('prmNBACKUP_RETENTION_CHAINS'   ).AsInteger := ASchedule.RetentionChains;
       Query.ParamByName('prmUPDATED_AT'                 ).AsString  := FormatDateTime(CLocalDateTimeFormat, Now);
+      Query.ExecSQL;
+   finally
+      Query.Free;
+   end;
+end;
+
+procedure TConfigurationDatabase.SetSchedulerLastCheckedAt(
+   ADateTime: TDateTime);
+var
+   Query : TFDQuery;
+begin
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'INSERT INTO SCHEDULER_STATE (STATE_ID, LAST_CHECKED_AT) ' +
+         'VALUES (1, :prmLAST_CHECKED_AT) ' +
+         'ON CONFLICT(STATE_ID) DO UPDATE SET ' +
+         '   LAST_CHECKED_AT = excluded.LAST_CHECKED_AT';
+      Query.ParamByName('prmLAST_CHECKED_AT').AsString :=
+         FormatDateTime(CLocalDateTimeFormat, ADateTime);
       Query.ExecSQL;
    finally
       Query.Free;

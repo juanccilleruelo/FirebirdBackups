@@ -4,6 +4,8 @@ interface
 
 uses
   About,
+  ActivityLog,
+  BackupScheduler,
   ConfigurationDatabase,
   System.Types,
   Vcl.Controls,
@@ -19,16 +21,31 @@ uses
 type
   TMainForm = class(TForm)
   private
+    FActivityLogEntries: TActivityLogEntries;
+    FActivityLogForm: TActivityLogForm;
+    FActivityLogLastSeenId: Integer;
+    FActivityLogLoaded: Boolean;
+    FActivityLogLoadedDatabaseId: Integer;
+    FActivityLogSelectedId: Integer;
+    FBackupScheduler: TBackupScheduler;
     FConfigurationDatabase: TConfigurationDatabase;
+    FLoadingDatabases: Boolean;
     FServerRunning: Boolean;
     procedure AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
     procedure DeleteDatabaseNode(ANode: TTreeNode);
     procedure EditDatabaseSchedule(ANode: TTreeNode);
     function GetDatabaseNodeId(ANode: TTreeNode): Integer;
+    function GetSelectedDatabaseId: Integer;
+    function GetSelectedDatabaseName: string;
     procedure LoadDatabaseNodes;
+    procedure ReloadActivityLog(AForce: Boolean);
+    procedure UpdateActivityLogDetail;
+    procedure UpdateBackupProgress;
     procedure UpdateFirebirdServerStatus;
+    procedure UpdateSelectedDatabaseStatus;
   public
     procedure Configure(AConfigurationDatabase: TConfigurationDatabase);
+    destructor Destroy; override;
   published
     MainMenu: TMainMenu;
     FileMenuItem: TMenuItem;
@@ -45,8 +62,6 @@ type
     DatabaseStatusBar: TStatusBar;
     DatabaseSplitter: TSplitter;
     WorkspacePanel: TPanel;
-    WelcomeLabel: TLabel;
-    AttributionLabel: TLabel;
     ServerStatusPanel: TPanel;
     ServerFoundImage: TImage;
     ServerNotFoundImage: TImage;
@@ -58,6 +73,19 @@ type
     NbackupFoundImage: TImage;
     NbackupNotFoundImage: TImage;
     NbackupStatusLabel: TLabel;
+    LogHeaderPanel: TPanel;
+    LogHeaderLabel: TLabel;
+    LogListView: TListView;
+    LogDetailPanel: TPanel;
+    LogDetailLabel: TLabel;
+    LogDetailMemo: TMemo;
+    BackupProgressPanel: TPanel;
+    BackupProgressLabel: TLabel;
+    BackupProgressBar: TProgressBar;
+    ViewActivityLogMenuItem: TMenuItem;
+    SchedulerTimer: TTimer;
+    ActivityLogTimer: TTimer;
+    ProgressTimer: TTimer;
     StatusBar: TStatusBar;
     OpenDatabaseDialog: TFileOpenDialog;
     DatabaseToolImages: TImageList;
@@ -66,7 +94,15 @@ type
     DatabaseContextMenuSeparator: TMenuItem;
     DeleteDatabaseMenuItem: TMenuItem;
     procedure AddDatabaseToolButtonClick(Sender: TObject);
-    procedure AttributionLabelClick(Sender: TObject);
+    procedure ActivityLogListViewCustomDrawItem(Sender: TCustomListView;
+      Item: TListItem; State: TCustomDrawState; var DefaultDraw: Boolean);
+    procedure ActivityLogListViewCustomDrawSubItem(Sender: TCustomListView;
+      Item: TListItem; SubItem: Integer; State: TCustomDrawState;
+      var DefaultDraw: Boolean);
+    procedure ActivityLogListViewSelectItem(Sender: TObject; Item: TListItem;
+      Selected: Boolean);
+    procedure ActivityLogTimerTimer(Sender: TObject);
+    procedure DatabaseTreeViewChange(Sender: TObject; Node: TTreeNode);
     procedure DatabaseTreeViewContextPopup(Sender: TObject; MousePos: TPoint;
        var Handled: Boolean);
     procedure DatabaseTreeViewDblClick(Sender: TObject);
@@ -74,6 +110,10 @@ type
     procedure EditScheduleMenuItemClick(Sender: TObject);
     procedure FileExitMenuItemClick(Sender: TObject);
     procedure HelpAboutMenuItemClick(Sender: TObject);
+    procedure MainFormCloseQuery(Sender: TObject; var CanClose: Boolean);
+    procedure ProgressTimerTimer(Sender: TObject);
+    procedure SchedulerTimerTimer(Sender: TObject);
+    procedure ViewActivityLogMenuItemClick(Sender: TObject);
   end;
 
 var
@@ -82,6 +122,7 @@ var
 implementation
 
 uses
+   BackupRuntime,
    Schedule,
    FirebirdServerDetection,
    FirebirdCredentials,
@@ -89,13 +130,64 @@ uses
    System.SysUtils,
    Vcl.Graphics,
    Vcl.Imaging.pngimage,
-   Winapi.ShellAPI,
    Winapi.Windows;
 
 {$R *.dfm}
 
-const
-   CRepositoryUrl = 'https://github.com/juanccilleruelo/FirebirdBackups';
+function ActivityCategoryName(const ACategory: string): string;
+begin
+   if SameText(ACategory, 'backup') then begin
+      Result := 'Copia';
+   end
+   else if SameText(ACategory, 'schedule') then begin
+      Result := 'Agenda';
+   end
+   else if SameText(ACategory, 'connection') then begin
+      Result := 'Conexi'#243'n';
+   end
+   else if SameText(ACategory, 'retention') then begin
+      Result := 'Retenci'#243'n';
+   end
+   else begin
+      Result := ACategory;
+   end;
+end;
+
+function ActivitySeverityColor(const ASeverity: string): TColor;
+begin
+   if SameText(ASeverity, CActivitySeverityWarning) then begin
+      Result := RGB(196, 98, 0);
+   end
+   else if SameText(ASeverity, CActivitySeverityError) then begin
+      Result := RGB(184, 0, 0);
+   end
+   else begin
+      Result := RGB(0, 128, 0);
+   end;
+end;
+
+function ActivitySeverityName(const ASeverity: string): string;
+begin
+   if SameText(ASeverity, CActivitySeverityWarning) then begin
+      Result := 'Atenci'#243'n';
+   end
+   else if SameText(ASeverity, CActivitySeverityError) then begin
+      Result := 'Error';
+   end
+   else begin
+      Result := 'Correcto';
+   end;
+end;
+
+function BackupLevelName(ALevel: Integer): string;
+begin
+   if ALevel = 0 then begin
+      Result := 'completa';
+   end
+   else begin
+      Result := 'incremental';
+   end;
+end;
 
 procedure TMainForm.AddDatabaseToolButtonClick(Sender: TObject);
 var
@@ -115,7 +207,6 @@ begin
    DisplayName := TPath.GetFileNameWithoutExtension(DatabasePath);
    if FConfigurationDatabase.AddDatabase(DisplayName, DatabasePath) then begin
       LoadDatabaseNodes;
-      DatabaseStatusBar.SimpleText := DatabasePath;
    end;
 end;
 
@@ -129,16 +220,90 @@ begin
    DatabaseStatusBar.SimpleText := ADatabaseReference.DatabasePath;
 end;
 
-procedure TMainForm.AttributionLabelClick(Sender: TObject);
-begin
-   ShellExecute(Handle, 'open', PChar(CRepositoryUrl), nil, nil, SW_SHOWNORMAL);
-end;
-
 procedure TMainForm.Configure(AConfigurationDatabase: TConfigurationDatabase);
 begin
+   SchedulerTimer.Enabled := False;
+   ActivityLogTimer.Enabled := False;
+   ProgressTimer.Enabled := False;
+
    FConfigurationDatabase := AConfigurationDatabase;
+   if FBackupScheduler <> nil then begin
+      FBackupScheduler.Free;
+      FBackupScheduler := nil;
+   end;
    LoadDatabaseNodes;
    UpdateFirebirdServerStatus;
+   FBackupScheduler := TBackupScheduler.Create(FConfigurationDatabase);
+   FBackupScheduler.Initialize;
+   SchedulerTimer.Enabled := True;
+   ActivityLogTimer.Enabled := True;
+   ProgressTimer.Enabled := True;
+   UpdateBackupProgress;
+end;
+
+destructor TMainForm.Destroy;
+begin
+   if SchedulerTimer <> nil then begin
+      SchedulerTimer.Enabled := False;
+   end;
+   if ActivityLogTimer <> nil then begin
+      ActivityLogTimer.Enabled := False;
+   end;
+   if ProgressTimer <> nil then begin
+      ProgressTimer.Enabled := False;
+   end;
+   FBackupScheduler.Free;
+   inherited Destroy;
+end;
+
+procedure TMainForm.ActivityLogListViewCustomDrawItem(
+   Sender: TCustomListView; Item: TListItem; State: TCustomDrawState;
+   var DefaultDraw: Boolean);
+begin
+   if (Item <> nil) and (Item.Index >= 0) and
+      (Item.Index < Length(FActivityLogEntries)) then begin
+      Sender.Canvas.Font.Color :=
+         ActivitySeverityColor(FActivityLogEntries[Item.Index].Severity);
+   end;
+   DefaultDraw := True;
+end;
+
+procedure TMainForm.ActivityLogListViewCustomDrawSubItem(
+   Sender: TCustomListView; Item: TListItem; SubItem: Integer;
+   State: TCustomDrawState; var DefaultDraw: Boolean);
+begin
+   if (Item <> nil) and (Item.Index >= 0) and
+      (Item.Index < Length(FActivityLogEntries)) then begin
+      Sender.Canvas.Font.Color :=
+         ActivitySeverityColor(FActivityLogEntries[Item.Index].Severity);
+   end;
+   DefaultDraw := True;
+end;
+
+procedure TMainForm.ActivityLogListViewSelectItem(Sender: TObject;
+   Item: TListItem; Selected: Boolean);
+begin
+   if (not Selected) or (Item = nil) then begin
+      Exit;
+   end;
+   if (Item.Index >= 0) and (Item.Index < Length(FActivityLogEntries)) then begin
+      FActivityLogSelectedId := FActivityLogEntries[Item.Index].LogId;
+      UpdateActivityLogDetail;
+   end;
+end;
+
+procedure TMainForm.ActivityLogTimerTimer(Sender: TObject);
+begin
+   ReloadActivityLog(False);
+end;
+
+procedure TMainForm.DatabaseTreeViewChange(Sender: TObject; Node: TTreeNode);
+begin
+   if FLoadingDatabases or (FConfigurationDatabase = nil) then begin
+      Exit;
+   end;
+   UpdateSelectedDatabaseStatus;
+   ReloadActivityLog(True);
 end;
 
 procedure TMainForm.DatabaseTreeViewContextPopup(Sender: TObject; MousePos: TPoint;
@@ -271,6 +436,37 @@ begin
    Close;
 end;
 
+function TMainForm.GetDatabaseNodeId(ANode: TTreeNode): Integer;
+begin
+   Result := Integer(NativeInt(ANode.Data));
+end;
+
+function TMainForm.GetSelectedDatabaseId: Integer;
+var
+   Node : TTreeNode;
+begin
+   Node := DatabaseTreeView.Selected;
+   if (Node <> nil) and (Node.Level = 0) then begin
+      Result := GetDatabaseNodeId(Node);
+   end
+   else begin
+      Result := 0;
+   end;
+end;
+
+function TMainForm.GetSelectedDatabaseName: string;
+var
+   Node : TTreeNode;
+begin
+   Node := DatabaseTreeView.Selected;
+   if (Node <> nil) and (Node.Level = 0) then begin
+      Result := Node.Text;
+   end
+   else begin
+      Result := '';
+   end;
+end;
+
 procedure TMainForm.HelpAboutMenuItemClick(Sender: TObject);
 var
    AboutForm : TAboutForm;
@@ -283,16 +479,17 @@ begin
    end;
 end;
 
-function TMainForm.GetDatabaseNodeId(ANode: TTreeNode): Integer;
-begin
-   Result := Integer(NativeInt(ANode.Data));
-end;
-
 procedure TMainForm.LoadDatabaseNodes;
 var
    DatabaseReference  : TDatabaseReference;
    DatabaseReferences : TDatabaseReferences;
+   Index              : Integer;
+   Node               : TTreeNode;
+   SelectedDatabaseId : Integer;
+   SelectedNode       : TTreeNode;
 begin
+   SelectedDatabaseId := GetSelectedDatabaseId;
+   FLoadingDatabases := True;
    DatabaseTreeView.Items.BeginUpdate;
    try
       DatabaseTreeView.Items.Clear;
@@ -303,9 +500,215 @@ begin
       if Length(DatabaseReferences) = 0 then begin
          DatabaseStatusBar.SimpleText := 'No databases registered';
       end;
+
+      SelectedNode := nil;
+      if SelectedDatabaseId > 0 then begin
+         for Index := 0 to DatabaseTreeView.Items.Count - 1 do begin
+            Node := DatabaseTreeView.Items[Index];
+            if (Node.Level = 0) and
+               (GetDatabaseNodeId(Node) = SelectedDatabaseId) then begin
+               SelectedNode := Node;
+               Break;
+            end;
+         end;
+      end;
+      if (SelectedNode = nil) and (DatabaseTreeView.Items.Count > 0) then begin
+         SelectedNode := DatabaseTreeView.Items[0];
+      end;
+      if SelectedNode <> nil then begin
+         DatabaseTreeView.Selected := SelectedNode;
+      end;
    finally
       DatabaseTreeView.Items.EndUpdate;
+      FLoadingDatabases := False;
    end;
+
+   UpdateSelectedDatabaseStatus;
+   ReloadActivityLog(True);
+end;
+
+procedure TMainForm.MainFormCloseQuery(Sender: TObject; var CanClose: Boolean);
+begin
+   if IsAnyBackupRunning then begin
+      CanClose := False;
+      MessageBox(Handle,
+         PChar('Hay una copia en curso. Espere a que termine para cerrar la aplicaci'#243'n.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+   end;
+end;
+
+procedure TMainForm.ProgressTimerTimer(Sender: TObject);
+begin
+   UpdateBackupProgress;
+end;
+
+procedure TMainForm.ReloadActivityLog(AForce: Boolean);
+var
+   DatabaseId      : Integer;
+   Entry           : TActivityLogEntry;
+   Index           : Integer;
+   Item            : TListItem;
+   LatestLogId     : Integer;
+   MessageText     : string;
+   NewEntries      : TActivityLogEntries;
+   PreviousIndex   : Integer;
+   SelectedIndex   : Integer;
+begin
+   if FConfigurationDatabase = nil then begin
+      Exit;
+   end;
+   try
+      DatabaseId := GetSelectedDatabaseId;
+      LatestLogId := FConfigurationDatabase.GetLatestActivityLogId;
+
+      if DatabaseId <= 0 then begin
+         FActivityLogEntries := nil;
+         FActivityLogLoaded := False;
+         FActivityLogLoadedDatabaseId := 0;
+         FActivityLogSelectedId := 0;
+         FActivityLogLastSeenId := LatestLogId;
+         LogHeaderLabel.Caption := 'Registro de actividad';
+         LogListView.Items.Clear;
+         LogDetailMemo.Text := '';
+         Exit;
+      end;
+
+      if (not AForce) and FActivityLogLoaded and
+         (DatabaseId = FActivityLogLoadedDatabaseId) and
+         (LatestLogId = FActivityLogLastSeenId) then begin
+         Exit;
+      end;
+
+      if DatabaseId <> FActivityLogLoadedDatabaseId then begin
+         FActivityLogSelectedId := 0;
+      end
+      else if LogListView.Selected <> nil then begin
+         PreviousIndex := LogListView.Selected.Index;
+         if (PreviousIndex >= 0) and
+            (PreviousIndex < Length(FActivityLogEntries)) then begin
+            FActivityLogSelectedId :=
+               FActivityLogEntries[PreviousIndex].LogId;
+         end;
+      end;
+
+      NewEntries := FConfigurationDatabase.GetActivityLogEntries(500, DatabaseId);
+      FActivityLogEntries := NewEntries;
+      FActivityLogLoadedDatabaseId := DatabaseId;
+      FActivityLogLastSeenId := LatestLogId;
+      FActivityLogLoaded := True;
+
+      LogListView.Items.BeginUpdate;
+      try
+         LogListView.Items.Clear;
+         for Index := Low(FActivityLogEntries) to High(FActivityLogEntries) do begin
+            Entry := FActivityLogEntries[Index];
+            Item := LogListView.Items.Add;
+            Item.Caption := FormatDateTime('dd/mm/yyyy hh:nn:ss',
+               Entry.LoggedAt);
+            Item.SubItems.Add(ActivityCategoryName(Entry.Category));
+            Item.SubItems.Add(ActivitySeverityName(Entry.Severity));
+            MessageText := StringReplace(Entry.Message, sLineBreak, ' ',
+               [rfReplaceAll]);
+            MessageText := StringReplace(MessageText, #13, ' ', [rfReplaceAll]);
+            Item.SubItems.Add(MessageText);
+         end;
+      finally
+         LogListView.Items.EndUpdate;
+      end;
+
+      SelectedIndex := -1;
+      if FActivityLogSelectedId > 0 then begin
+         for Index := Low(FActivityLogEntries) to High(FActivityLogEntries) do begin
+            if FActivityLogEntries[Index].LogId = FActivityLogSelectedId then begin
+               SelectedIndex := Index;
+               Break;
+            end;
+         end;
+      end;
+      if SelectedIndex < 0 then begin
+         FActivityLogSelectedId := 0;
+         if Length(FActivityLogEntries) > 0 then begin
+            SelectedIndex := 0;
+         end;
+      end;
+
+      if SelectedIndex >= 0 then begin
+         LogListView.ItemIndex := SelectedIndex;
+         LogListView.Selected := LogListView.Items[SelectedIndex];
+         FActivityLogSelectedId := FActivityLogEntries[SelectedIndex].LogId;
+      end;
+      UpdateActivityLogDetail;
+
+      if GetSelectedDatabaseName <> '' then begin
+         LogHeaderLabel.Caption := 'Actividad de ' + GetSelectedDatabaseName;
+      end
+      else begin
+         LogHeaderLabel.Caption := 'Registro de actividad';
+      end;
+   except
+      on E: Exception do begin
+         LogDetailMemo.Text := 'No se pudo cargar el registro: ' + E.Message;
+      end;
+   end;
+end;
+
+procedure TMainForm.SchedulerTimerTimer(Sender: TObject);
+begin
+   UpdateFirebirdServerStatus;
+   if FBackupScheduler <> nil then begin
+      FBackupScheduler.Check(Now);
+      FBackupScheduler.StartPending;
+   end;
+end;
+
+procedure TMainForm.UpdateActivityLogDetail;
+var
+   DetailText : string;
+   Index      : Integer;
+begin
+   if FActivityLogSelectedId <= 0 then begin
+      LogDetailMemo.Text := '';
+      Exit;
+   end;
+   for Index := Low(FActivityLogEntries) to High(FActivityLogEntries) do begin
+      if FActivityLogEntries[Index].LogId = FActivityLogSelectedId then begin
+         DetailText := FActivityLogEntries[Index].Message;
+         if FActivityLogEntries[Index].Detail <> '' then begin
+            DetailText := DetailText + sLineBreak + sLineBreak +
+               FActivityLogEntries[Index].Detail;
+         end;
+         LogDetailMemo.Text := DetailText;
+         Exit;
+      end;
+   end;
+   LogDetailMemo.Text := '';
+end;
+
+procedure TMainForm.UpdateBackupProgress;
+var
+   LevelText            : string;
+   PreferredDatabaseId  : Integer;
+   Progress             : TBackupProgressInfo;
+begin
+   PreferredDatabaseId := GetSelectedDatabaseId;
+   if not GetBackupProgress(PreferredDatabaseId, Progress) then begin
+      if not GetAnyBackupProgress(Progress) then begin
+         BackupProgressPanel.Visible := False;
+         BackupProgressBar.Position := 0;
+         Exit;
+      end;
+   end;
+
+   LevelText := BackupLevelName(Progress.Level);
+   if Progress.DatabaseName <> '' then begin
+      BackupProgressLabel.Caption := 'Copia ' + LevelText + ' en curso: ' +
+         Progress.DatabaseName;
+   end
+   else begin
+      BackupProgressLabel.Caption := 'Copia ' + LevelText + ' en curso';
+   end;
+   BackupProgressBar.Position := Progress.Percent;
+   BackupProgressPanel.Visible := True;
 end;
 
 procedure TMainForm.UpdateFirebirdServerStatus;
@@ -365,6 +768,36 @@ begin
    DatabaseTreeView.Enabled := FServerRunning;
    EditScheduleMenuItem.Enabled := FServerRunning;
    DeleteDatabaseMenuItem.Enabled := FServerRunning;
+   BackupsMenuItem.Enabled := FServerRunning;
+   ViewActivityLogMenuItem.Enabled := FServerRunning;
+end;
+
+procedure TMainForm.UpdateSelectedDatabaseStatus;
+var
+   DatabaseId        : Integer;
+   DatabaseReference : TDatabaseReference;
+begin
+   DatabaseId := GetSelectedDatabaseId;
+   if (DatabaseId > 0) and (FConfigurationDatabase <> nil) and
+      FConfigurationDatabase.GetDatabaseById(DatabaseId, DatabaseReference) then begin
+      DatabaseStatusBar.SimpleText := DatabaseReference.DatabasePath;
+   end
+   else begin
+      DatabaseStatusBar.SimpleText := 'No databases registered';
+   end;
+end;
+
+procedure TMainForm.ViewActivityLogMenuItemClick(Sender: TObject);
+begin
+   if (not FServerRunning) or (FConfigurationDatabase = nil) then begin
+      Exit;
+   end;
+   if FActivityLogForm = nil then begin
+      FActivityLogForm := TActivityLogForm.Create(Self);
+      FActivityLogForm.Initialize(FConfigurationDatabase);
+   end;
+   FActivityLogForm.Show;
+   FActivityLogForm.BringToFront;
 end;
 
 end.

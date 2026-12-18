@@ -7,6 +7,7 @@ uses
   FirebirdCredentials,
   Vcl.ComCtrls,
   Vcl.Controls,
+  Vcl.ExtCtrls,
   Vcl.Forms,
   Vcl.StdCtrls;
 
@@ -14,20 +15,23 @@ type
   TScheduleForm = class(TForm)
   private
     FBackupRunning: Boolean;
+    FCompletionUntil: TDateTime;
     FConfigurationDatabase: TConfigurationDatabase;
     FDatabaseId: Integer;
     FDatabaseName: string;
     FDatabasePath: string;
+    FProgressCaptionShown: Boolean;
     procedure ExecuteBackup(ALevel: Integer);
     function EnsureCredentials(out ACredential: TFirebirdCredential): Boolean;
     function GetDestinationPath(out ADestinationPath: string): Boolean;
     procedure LoadSchedule;
+    procedure LogNotExecuted(ALevel: Integer; const AReason: string);
     procedure PopulateWeekdays;
     function SaveSchedule: Boolean;
     procedure SetBackupRunning(ARunning: Boolean);
     procedure ShowError(const AMessage: string);
-    procedure ShowInformation(const AMessage: string);
     procedure UpdateCredentialsStatus;
+    procedure UpdateBackupProgress;
     procedure UpdateRunButtons;
   public
     procedure Initialize(AConfigurationDatabase: TConfigurationDatabase;
@@ -58,20 +62,25 @@ type
     RetentionEdit: TEdit;
     RetentionHintLabel: TLabel;
     StatusLabel: TLabel;
+    BackupProgressBar: TProgressBar;
     AcceptButton: TButton;
     CancelButton: TButton;
+    ProgressTimer: TTimer;
     procedure AcceptButtonClick(Sender: TObject);
     procedure BrowseDestinationButtonClick(Sender: TObject);
     procedure CredentialsButtonClick(Sender: TObject);
     procedure DestinationEditChange(Sender: TObject);
     procedure RunFullNowButtonClick(Sender: TObject);
     procedure RunIncrementalNowButtonClick(Sender: TObject);
+    procedure ProgressTimerTimer(Sender: TObject);
     procedure ScheduleFormCloseQuery(Sender: TObject; var CanClose: Boolean);
   end;
 
 implementation
 
 uses
+   BackupRetention,
+   BackupRuntime,
    Credentials,
    FirebirdServerDetection,
    NBackupExecutor,
@@ -85,6 +94,17 @@ uses
 
 const
    CFirebirdBackupsCaption = 'FirebirdBackups';
+   CCompletionDisplaySeconds = 3;
+
+function OperationName(ALevel: Integer): string;
+begin
+   if ALevel = 0 then begin
+      Result := 'completa';
+   end
+   else begin
+      Result := 'incremental';
+   end;
+end;
 
 function NormalizeDirectory(const APath: string): string;
 var
@@ -162,7 +182,8 @@ var
 begin
    CredentialsForm := TCredentialsForm.Create(Self);
    try
-      CredentialsForm.Initialize(FDatabaseId, FDatabaseName);
+      CredentialsForm.Initialize(FConfigurationDatabase, FDatabaseId,
+         FDatabaseName, FDatabasePath);
       CredentialsForm.ShowModal;
    finally
       CredentialsForm.Free;
@@ -181,19 +202,17 @@ var
    CredentialsForm : TCredentialsForm;
    ErrorMessage    : string;
 begin
-   Result := False;
    if LoadFirebirdCredential(FDatabaseId, ACredential, ErrorMessage) then begin
-      Result := True;
-      Exit;
-   end;
-   if ErrorMessage <> '' then begin
-      ShowError(ErrorMessage);
-      Exit;
+      if ValidateFirebirdCredential(ACredential, ErrorMessage) then begin
+         Result := True;
+         Exit;
+      end;
    end;
 
    CredentialsForm := TCredentialsForm.Create(Self);
    try
-      CredentialsForm.Initialize(FDatabaseId, FDatabaseName);
+      CredentialsForm.Initialize(FConfigurationDatabase, FDatabaseId,
+         FDatabaseName, FDatabasePath);
       Result := CredentialsForm.ShowModal = mrOk;
    finally
       CredentialsForm.Free;
@@ -211,12 +230,18 @@ begin
       else begin
          ShowError('No se pudieron cargar las credenciales guardadas.');
       end;
+      Exit;
+   end;
+   if not ValidateFirebirdCredential(ACredential, ErrorMessage) then begin
+      ShowError(ErrorMessage);
+      Result := False;
    end;
 end;
 
 procedure TScheduleForm.ExecuteBackup(ALevel: Integer);
 var
    BaseRun           : TBackupRunReference;
+   CleanupResult     : TRetentionCleanupResult;
    Credential        : TFirebirdCredential;
    DestinationPath   : string;
    EnvironmentStatus : TFirebirdEnvironmentStatus;
@@ -228,22 +253,27 @@ begin
    end;
 
    if not GetDestinationPath(DestinationPath) then begin
+      LogNotExecuted(ALevel, 'no hay directorio de destino.');
       ShowError('Debe indicar un directorio de destino antes de ejecutar la copia.');
       Exit;
    end;
    DestinationPath := NormalizeDirectory(DestinationPath);
    if not TDirectory.Exists(DestinationPath) then begin
+      LogNotExecuted(ALevel,
+         'el directorio de destino no existe.');
       ShowError('El directorio de destino no existe. Revise la ruta antes de ejecutar la copia.');
       Exit;
    end;
 
    EnvironmentStatus := DetectFirebirdEnvironment;
    if EnvironmentStatus.ServerState <> fssRunning then begin
+      LogNotExecuted(ALevel, 'el servidor Firebird no est'#225' en ejecuci'#243'n.');
       ShowError('El servidor Firebird no est'#225' en ejecuci'#243'n.');
       Exit;
    end;
    if (not EnvironmentStatus.NbackupInstalled) or
       (EnvironmentStatus.NbackupPath = '') then begin
+      LogNotExecuted(ALevel, 'no se encontr'#243' nbackup.exe.');
       ShowError('No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.');
       Exit;
    end;
@@ -253,6 +283,7 @@ begin
       if (not FConfigurationDatabase.GetLatestSuccessfulFullBackup(FDatabaseId, BaseRun)) or
          (not FileExists(BaseRun.BackupFilePath)) or
          (not SameText(NormalizeDirectory(BaseRun.DestinationPath), DestinationPath)) then begin
+         LogNotExecuted(ALevel, 'no hay una copia completa previa v'#225'lida.');
          ShowError('No hay una copia completa previa en el destino seleccionado. ' +
             'Ejecute primero una copia completa antes de lanzar una incremental.');
          Exit;
@@ -260,6 +291,8 @@ begin
    end;
 
    if not EnsureCredentials(Credential) then begin
+      LogNotExecuted(ALevel,
+         'no se proporcionaron credenciales v'#225'lidas.');
       Exit;
    end;
 
@@ -268,10 +301,20 @@ begin
    Request.DatabasePath := FDatabasePath;
    Request.DestinationPath := DestinationPath;
    Request.Level := ALevel;
+   Request.AuthType := Credential.AuthType;
    Request.UserName := Credential.UserName;
    Request.Password := Credential.Password;
+   Request.PasswordFile := Credential.PasswordFile;
+
+   if not TryBeginBackup(FDatabaseId, ALevel, FDatabaseName, FDatabasePath) then begin
+      LogNotExecuted(ALevel, 'ya hay otra copia en curso.');
+      ShowError('Ya hay una copia en curso para esta base de datos.');
+      Exit;
+   end;
 
    SetBackupRunning(True);
+   FCompletionUntil := 0;
+   FProgressCaptionShown := False;
    if ALevel = 0 then begin
       StatusLabel.Caption := 'Ejecutando copia completa...';
    end
@@ -285,9 +328,11 @@ begin
          var
             BackupResult    : TNBackupResult;
             Callback        : TThreadProcedure;
+            CurrentSchedule : TBackupSchedule;
             DiagnosticText  : string;
             FailureText     : string;
             Outcome         : string;
+            Recorded        : Boolean;
          begin
             try
                BackupResult := RunNBackup(EnvironmentStatus.NbackupPath, Request);
@@ -304,80 +349,87 @@ begin
             Callback :=
                procedure
                begin
-                  SetBackupRunning(False);
                   try
-                     if BackupResult.Success then begin
-                        Outcome := 'success';
-                     end
-                     else begin
-                        Outcome := 'failed';
-                     end;
-
-                     DiagnosticText := BackupResult.StandardError;
-                     if Trim(BackupResult.StandardOutput) <> '' then begin
-                        if DiagnosticText <> '' then begin
-                           DiagnosticText := DiagnosticText + sLineBreak;
-                        end;
-                        DiagnosticText := DiagnosticText + BackupResult.StandardOutput;
-                     end;
-                     if BackupResult.ErrorMessage <> '' then begin
-                        if DiagnosticText <> '' then begin
-                           DiagnosticText := DiagnosticText + sLineBreak;
-                        end;
-                        DiagnosticText := DiagnosticText + BackupResult.ErrorMessage;
-                     end;
-
                      try
-                        FConfigurationDatabase.AddBackupRun(FDatabaseId, ALevel,
-                           BaseRun.RunId, Request.DestinationPath,
-                           BackupResult.BackupFilePath, BackupResult.StartedAt,
-                           BackupResult.FinishedAt, BackupResult.ExitCode,
-                           Outcome, DiagnosticText);
-                     except
-                        on E: Exception do begin
-                           ShowError('La copia ha terminado, pero no se pudo registrar: ' +
-                              E.Message);
-                        end;
-                     end;
-
-                     if BackupResult.Success then begin
-                        if ALevel = 0 then begin
-                           StatusLabel.Caption := 'Copia completa finalizada.';
-                           ShowInformation('Copia completa realizada correctamente.' +
-                              sLineBreak + BackupResult.BackupFilePath);
+                        SetBackupRunning(False);
+                        if BackupResult.Success then begin
+                           Outcome := 'success';
                         end
                         else begin
-                           StatusLabel.Caption := 'Copia incremental finalizada.';
-                           ShowInformation('Copia incremental realizada correctamente.' +
-                              sLineBreak + BackupResult.BackupFilePath);
+                           Outcome := 'failed';
                         end;
-                     end
-                     else begin
-                        StatusLabel.Caption := 'La copia ha fallado.';
-                        FailureText := 'No se pudo realizar la copia.';
-                        if BackupResult.ErrorMessage <> '' then begin
-                           FailureText := FailureText + sLineBreak + sLineBreak +
-                              BackupResult.ErrorMessage;
+                        DiagnosticText := BuildNBackupDiagnostics(BackupResult);
+                        Recorded := False;
+
+                        try
+                           FConfigurationDatabase.AddBackupRun(FDatabaseId, ALevel,
+                              BaseRun.RunId, Request.DestinationPath,
+                              BackupResult.BackupFilePath, BackupResult.StartedAt,
+                              BackupResult.FinishedAt, BackupResult.ExitCode,
+                              Outcome, DiagnosticText);
+                           Recorded := True;
+                        except
+                           on E: Exception do begin
+                              ShowError('La copia ha terminado, pero no se pudo registrar: ' +
+                                 E.Message);
+                           end;
                         end;
-                        if Trim(BackupResult.StandardError) <> '' then begin
-                           FailureText := FailureText + sLineBreak + sLineBreak +
-                              Trim(BackupResult.StandardError);
+
+                        try
+                           if BackupResult.Success then begin
+                              FConfigurationDatabase.AddActivityLog(FDatabaseId,
+                                 FDatabaseName, CActivitySeveritySuccess,
+                                 'backup', 'Copia ' + OperationName(ALevel) +
+                                 ' realizada correctamente.',
+                                 BackupResult.BackupFilePath, 0);
+                           end
+                           else begin
+                              FConfigurationDatabase.AddActivityLog(FDatabaseId,
+                                 FDatabaseName, CActivitySeverityError,
+                                 'backup', 'La copia ' + OperationName(ALevel) +
+                                 ' ha fallado.', DiagnosticText, 0);
+                           end;
+                           if BackupResult.Success and (ALevel = 0) and Recorded then begin
+                              CurrentSchedule :=
+                                 FConfigurationDatabase.GetBackupSchedule(FDatabaseId);
+                              CleanupResult := PerformRetentionCleanup(
+                                 FConfigurationDatabase, FDatabaseId,
+                                 Request.DestinationPath,
+                                 CurrentSchedule.RetentionChains, False);
+                              LogRetentionCleanup(FConfigurationDatabase,
+                                 FDatabaseId, FDatabaseName, CleanupResult);
+                           end;
+                        except
+                           on E: Exception do begin
+                              ShowError('No se pudo registrar el resultado o aplicar la ' +
+                                 'retenci'#243'n: ' + E.Message);
+                           end;
                         end;
-                        if Trim(BackupResult.StandardOutput) <> '' then begin
-                           FailureText := FailureText + sLineBreak + sLineBreak +
-                              Trim(BackupResult.StandardOutput);
+                        if BackupResult.Success then begin
+                           FCompletionUntil := Now +
+                              CCompletionDisplaySeconds / SecsPerDay;
+                           FProgressCaptionShown := False;
+                           BackupProgressBar.Position := 100;
+                           BackupProgressBar.Visible := True;
+                           StatusLabel.Caption := 'Copia completada';
+                        end
+                        else begin
+                           FCompletionUntil := 0;
+                           StatusLabel.Caption := 'La copia ha fallado.';
+                           FailureText := 'No se pudo realizar la copia.';
+                           if DiagnosticText <> '' then begin
+                              FailureText := FailureText + sLineBreak + sLineBreak +
+                                 DiagnosticText;
+                           end;
+                           ShowError(FailureText);
                         end;
-                        if BackupResult.ProcessStarted then begin
-                           FailureText := FailureText + sLineBreak + sLineBreak +
-                              'C'#243'digo de salida: ' +
-                              IntToStr(BackupResult.ExitCode);
+                     except
+                        on E: Exception do begin
+                           ShowError('Error al finalizar la copia: ' + E.Message);
                         end;
-                        ShowError(FailureText);
                      end;
-                  except
-                     on E: Exception do begin
-                        ShowError('Error al finalizar la copia: ' + E.Message);
-                     end;
+                  finally
+                     EndBackup(FDatabaseId);
                   end;
                end;
             TThread.Queue(nil, Callback);
@@ -385,8 +437,30 @@ begin
       Thread.Start;
    except
       on E: Exception do begin
+         EndBackup(FDatabaseId);
          SetBackupRunning(False);
+         LogNotExecuted(ALevel,
+            'no se pudo iniciar el proceso: ' + E.Message);
          ShowError('No se pudo iniciar la copia: ' + E.Message);
+      end;
+   end;
+end;
+
+procedure TScheduleForm.LogNotExecuted(ALevel: Integer;
+   const AReason: string);
+begin
+   if FConfigurationDatabase = nil then begin
+      Exit;
+   end;
+   try
+      FConfigurationDatabase.AddActivityLog(FDatabaseId, FDatabaseName,
+         CActivitySeverityWarning, 'backup',
+         'Copia ' + OperationName(ALevel) + ' no ejecutada: ' + AReason,
+         '', 0);
+   except
+      on E: Exception do begin
+         StatusLabel.Caption :=
+            'No se pudo registrar el intento: ' + E.Message;
       end;
    end;
 end;
@@ -406,6 +480,8 @@ begin
    FDatabaseName := ADatabaseReference.DisplayName;
    FDatabasePath := ADatabaseReference.DatabasePath;
    FBackupRunning := False;
+   FCompletionUntil := 0;
+   FProgressCaptionShown := False;
 
    DatabaseLabel.Caption := 'Base de datos: ' + FDatabaseName;
    DatabasePathLabel.Caption := FDatabasePath;
@@ -413,6 +489,8 @@ begin
    LoadSchedule;
    UpdateCredentialsStatus;
    StatusLabel.Caption := 'Listo';
+   ProgressTimer.Enabled := True;
+   UpdateBackupProgress;
 end;
 
 procedure TScheduleForm.LoadSchedule;
@@ -468,6 +546,11 @@ end;
 procedure TScheduleForm.RunIncrementalNowButtonClick(Sender: TObject);
 begin
    ExecuteBackup(1);
+end;
+
+procedure TScheduleForm.ProgressTimerTimer(Sender: TObject);
+begin
+   UpdateBackupProgress;
 end;
 
 function TScheduleForm.SaveSchedule: Boolean;
@@ -550,10 +633,40 @@ begin
       MB_OK or MB_ICONERROR);
 end;
 
-procedure TScheduleForm.ShowInformation(const AMessage: string);
+procedure TScheduleForm.UpdateBackupProgress;
+var
+   Progress : TBackupProgressInfo;
 begin
-   MessageBox(Handle, PChar(AMessage), CFirebirdBackupsCaption,
-      MB_OK or MB_ICONINFORMATION);
+   if (FConfigurationDatabase = nil) or (ProgressTimer = nil) then begin
+      Exit;
+   end;
+   if GetBackupProgress(FDatabaseId, Progress) then begin
+      FCompletionUntil := 0;
+      BackupProgressBar.Position := Progress.Percent;
+      BackupProgressBar.Visible := True;
+      if (not FBackupRunning) and (not FProgressCaptionShown) then begin
+         StatusLabel.Caption := 'Copia ' + OperationName(Progress.Level) +
+            ' en curso...';
+         FProgressCaptionShown := True;
+      end;
+   end
+   else if (FCompletionUntil > 0) and (Now < FCompletionUntil) then begin
+      BackupProgressBar.Position := 100;
+      BackupProgressBar.Visible := True;
+      StatusLabel.Caption := 'Copia completada';
+   end
+   else begin
+      if FCompletionUntil > 0 then begin
+         FCompletionUntil := 0;
+         StatusLabel.Caption := 'Listo';
+      end;
+      BackupProgressBar.Visible := False;
+      BackupProgressBar.Position := 0;
+      if FProgressCaptionShown then begin
+         StatusLabel.Caption := 'Listo';
+         FProgressCaptionShown := False;
+      end;
+   end;
 end;
 
 procedure TScheduleForm.UpdateCredentialsStatus;
@@ -562,8 +675,17 @@ var
    ErrorMessage : string;
 begin
    if LoadFirebirdCredential(FDatabaseId, Credential, ErrorMessage) then begin
-      CredentialsStatusLabel.Caption := 'Credenciales guardadas: ' +
-         Credential.UserName;
+      case Credential.AuthType of
+         fatServer:
+            CredentialsStatusLabel.Caption :=
+               'Servidor: ' + Credential.UserName;
+         fatFile:
+            CredentialsStatusLabel.Caption :=
+               'Fichero: ' + Credential.UserName;
+         fatWindows:
+            CredentialsStatusLabel.Caption :=
+               'Windows: ' + Credential.UserName;
+      end;
    end
    else if ErrorMessage <> '' then begin
       CredentialsStatusLabel.Caption := 'No se pudieron leer las credenciales';

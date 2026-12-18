@@ -2,6 +2,9 @@ unit NBackupExecutor;
 
 interface
 
+uses
+  FirebirdCredentials;
+
 type
   TNBackupRequest = record
     DatabaseId     : Integer;
@@ -9,8 +12,10 @@ type
     DatabasePath   : string;
     DestinationPath: string;
     Level          : Integer;
+    AuthType       : TFirebirdAuthType;
     UserName       : string;
     Password       : string;
+    PasswordFile   : string;
   end;
 
   TNBackupResult = record
@@ -26,6 +31,17 @@ type
     ErrorMessage   : string;
   end;
 
+  TFirebirdConnectionCheckResult = record
+    ProcessStarted : Boolean;
+    Success        : Boolean;
+    ExitCode       : Integer;
+    Output         : string;
+    ErrorMessage   : string;
+  end;
+
+function CheckFirebirdConnection(const AIsqlPath, ADatabasePath: string;
+   const ACredential: TFirebirdCredential): TFirebirdConnectionCheckResult;
+function BuildNBackupDiagnostics(const AResult: TNBackupResult): string;
 function RunNBackup(const AExecutablePath: string;
    const ARequest: TNBackupRequest): TNBackupResult;
 
@@ -34,6 +50,7 @@ implementation
 uses
    System.Classes,
    System.IOUtils,
+   System.StrUtils,
    System.SysUtils,
    Winapi.Windows;
 
@@ -90,6 +107,7 @@ var
    Counter     : Integer;
    FileName    : string;
    LevelText   : string;
+   Timestamp   : string;
 begin
    if ARequest.Level = 0 then begin
       LevelText := 'FULL';
@@ -105,16 +123,15 @@ begin
    end;
 
    Counter := 1;
+   Timestamp := FormatDateTime('yyyymmdd_hhnnss_zzz', AStartedAt);
    repeat
       if Counter = 1 then begin
-         FileName := Format('DB%d_%s_%s_%s.nbk',
-            [ARequest.DatabaseId, BaseName, LevelText,
-             FormatDateTime('yyyymmdd_hhnnss_zzz', AStartedAt)]);
+         FileName := Format('%s_DB%d_%s_%s.nbk',
+            [Timestamp, ARequest.DatabaseId, BaseName, LevelText]);
       end
       else begin
-         FileName := Format('DB%d_%s_%s_%s_%d.nbk',
-            [ARequest.DatabaseId, BaseName, LevelText,
-             FormatDateTime('yyyymmdd_hhnnss_zzz', AStartedAt), Counter]);
+         FileName := Format('%s_DB%d_%s_%s_%d.nbk',
+            [Timestamp, ARequest.DatabaseId, BaseName, LevelText, Counter]);
       end;
       Candidate := TPath.Combine(ADestinationPath, FileName);
       Inc(Counter);
@@ -278,23 +295,23 @@ begin
    try
       if not CreatePipe(StandardOutputRead, StandardOutputWrite,
          @SecurityAttributes, 0) then begin
-         Result.ErrorMessage := 'No se pudo crear el canal de salida de nbackup: ' +
+         Result.ErrorMessage := 'No se pudo crear el canal de salida del proceso: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
       if not CreatePipe(StandardErrorRead, StandardErrorWrite,
          @SecurityAttributes, 0) then begin
-         Result.ErrorMessage := 'No se pudo crear el canal de error de nbackup: ' +
+         Result.ErrorMessage := 'No se pudo crear el canal de error del proceso: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
       if not SetHandleInformation(StandardOutputRead, HANDLE_FLAG_INHERIT, 0) then begin
-         Result.ErrorMessage := 'No se pudo configurar el canal de salida de nbackup: ' +
+         Result.ErrorMessage := 'No se pudo configurar el canal de salida del proceso: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
       if not SetHandleInformation(StandardErrorRead, HANDLE_FLAG_INHERIT, 0) then begin
-         Result.ErrorMessage := 'No se pudo configurar el canal de error de nbackup: ' +
+         Result.ErrorMessage := 'No se pudo configurar el canal de error del proceso: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
@@ -303,7 +320,7 @@ begin
          @SecurityAttributes, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
       if NullHandle = INVALID_HANDLE_VALUE then begin
          NullHandle := 0;
-         Result.ErrorMessage := 'No se pudo preparar la entrada de nbackup: ' +
+         Result.ErrorMessage := 'No se pudo preparar la entrada del proceso: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
@@ -322,7 +339,7 @@ begin
          True, CREATE_NO_WINDOW or CREATE_UNICODE_ENVIRONMENT,
          Pointer(PChar(AEnvironmentBlock)), PChar(AWorkingDirectory),
          StartupInfo, ProcessInfo) then begin
-         Result.ErrorMessage := 'No se pudo iniciar nbackup: ' +
+         Result.ErrorMessage := 'No se pudo iniciar el proceso: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
@@ -341,7 +358,7 @@ begin
          DrainPipe(StandardErrorRead, ErrorStream);
          WaitResult := WaitForSingleObject(ProcessInfo.hProcess, 50);
          if WaitResult = WAIT_FAILED then begin
-            Result.ErrorMessage := 'No se pudo esperar a que terminara nbackup: ' +
+            Result.ErrorMessage := 'No se pudo esperar a que terminara el proceso: ' +
                SysErrorMessage(GetLastError);
             Break;
          end;
@@ -354,7 +371,7 @@ begin
          Result.ExitCode := Integer(ExitCode);
       end
       else begin
-         Result.ErrorMessage := 'No se pudo obtener el c'#243'digo de salida de nbackup: ' +
+         Result.ErrorMessage := 'No se pudo obtener el c'#243'digo de salida del proceso: ' +
             SysErrorMessage(GetLastError);
       end;
 
@@ -401,6 +418,8 @@ function RunNBackup(const AExecutablePath: string;
    const ARequest: TNBackupRequest): TNBackupResult;
 var
    CommandLine       : string;
+   Credential        : TFirebirdCredential;
+   CredentialError   : string;
    DestinationPath   : string;
    EnvironmentBlock  : string;
    ProcessResult     : TProcessRunResult;
@@ -417,12 +436,12 @@ begin
       Result.ErrorMessage := 'Nivel de copia no v'#225'lido.';
       Exit;
    end;
-   if Trim(ARequest.UserName) = '' then begin
-      Result.ErrorMessage := 'No se ha indicado el usuario de Firebird.';
-      Exit;
-   end;
-   if ARequest.Password = '' then begin
-      Result.ErrorMessage := 'No se ha indicado la contrase'#241'a de Firebird.';
+   Credential.AuthType := ARequest.AuthType;
+   Credential.UserName := ARequest.UserName;
+   Credential.Password := ARequest.Password;
+   Credential.PasswordFile := ARequest.PasswordFile;
+   if not ValidateFirebirdCredential(Credential, CredentialError) then begin
+      Result.ErrorMessage := CredentialError;
       Exit;
    end;
    if not FileExists(AExecutablePath) then begin
@@ -442,7 +461,19 @@ begin
       IntToStr(ARequest.Level) + ' ' +
       QuoteArgument(BuildDatabaseTarget(ARequest.DatabasePath)) + ' ' +
       QuoteArgument(Result.BackupFilePath);
-   EnvironmentBlock := BuildEnvironmentBlock(ARequest.UserName, ARequest.Password);
+   if ARequest.AuthType = fatFile then begin
+      CommandLine := CommandLine + ' -FE ' +
+         QuoteArgument(ARequest.PasswordFile);
+   end;
+   case ARequest.AuthType of
+      fatServer:
+         EnvironmentBlock := BuildEnvironmentBlock(ARequest.UserName,
+            ARequest.Password);
+      fatFile:
+         EnvironmentBlock := BuildEnvironmentBlock(ARequest.UserName, '');
+      fatWindows:
+         EnvironmentBlock := BuildEnvironmentBlock('', '');
+   end;
    ToolsDirectory := ExtractFileDir(AExecutablePath);
 
    ProcessResult := RunHiddenProcess(AExecutablePath, CommandLine, EnvironmentBlock,
@@ -475,6 +506,174 @@ begin
    else if not Result.Success then begin
       Result.ErrorMessage := 'nbackup finaliz'#243' con c'#243'digo ' +
          IntToStr(Result.ExitCode) + '.';
+   end;
+end;
+
+function BuildNBackupDiagnostics(const AResult: TNBackupResult): string;
+begin
+   Result := '';
+   if AResult.ErrorMessage <> '' then begin
+      Result := AResult.ErrorMessage;
+   end;
+   if Trim(AResult.StandardError) <> '' then begin
+      if Result <> '' then begin
+         Result := Result + sLineBreak;
+      end;
+      Result := Result + Trim(AResult.StandardError);
+   end;
+   if Trim(AResult.StandardOutput) <> '' then begin
+      if Result <> '' then begin
+         Result := Result + sLineBreak;
+      end;
+      Result := Result + Trim(AResult.StandardOutput);
+   end;
+   if AResult.ProcessStarted then begin
+      if Result <> '' then begin
+         Result := Result + sLineBreak;
+      end;
+      Result := Result + 'C'#243'digo de salida: ' +
+         IntToStr(AResult.ExitCode);
+   end;
+end;
+
+function TryWriteConnectionScript(const ADirectory: string;
+   out AFileName: string): Boolean;
+var
+   Guid : TGUID;
+begin
+   Result := False;
+   AFileName := '';
+   if Trim(ADirectory) = '' then begin
+      Exit;
+   end;
+   try
+      CreateGUID(Guid);
+      AFileName := TPath.Combine(ADirectory,
+         'fbcheck_' + GUIDToString(Guid) + '.sql');
+      TFile.WriteAllText(AFileName,
+         'SELECT 1 FROM RDB$DATABASE;' + sLineBreak +
+         'QUIT;' + sLineBreak, TEncoding.ASCII);
+      Result := True;
+   except
+      AFileName := '';
+   end;
+end;
+
+function CheckFirebirdConnection(const AIsqlPath, ADatabasePath: string;
+   const ACredential: TFirebirdCredential): TFirebirdConnectionCheckResult;
+var
+   CommandLine      : string;
+   CredentialError  : string;
+   EnvironmentBlock : string;
+   OutputText       : string;
+   ProcessResult    : TProcessRunResult;
+   ScriptFile       : string;
+   TempDirectory    : string;
+begin
+   Result := Default(TFirebirdConnectionCheckResult);
+   Result.ExitCode := -1;
+   ScriptFile := '';
+
+   if not FileExists(AIsqlPath) then begin
+      Result.ErrorMessage :=
+         'No se encontr'#243' isql.exe en la instalaci'#243'n local de Firebird.';
+      Exit;
+   end;
+   if Trim(ADatabasePath) = '' then begin
+      Result.ErrorMessage :=
+         'No se ha indicado la base de datos para comprobar la conexi'#243'n.';
+      Exit;
+   end;
+   if not ValidateFirebirdCredential(ACredential, CredentialError) then begin
+      Result.ErrorMessage := CredentialError;
+      Exit;
+   end;
+
+   TempDirectory := '';
+   try
+      TempDirectory := TPath.GetTempPath;
+   except
+      TempDirectory := '';
+   end;
+   if not TryWriteConnectionScript(TempDirectory, ScriptFile) then begin
+      if not TryWriteConnectionScript(ExtractFilePath(ParamStr(0)),
+         ScriptFile) then begin
+         Result.ErrorMessage :=
+            'No se pudo preparar la comprobaci'#243'n de conexi'#243'n.';
+         Exit;
+      end;
+   end;
+
+   try
+      CommandLine := QuoteArgument(AIsqlPath) + ' -q -b';
+      case ACredential.AuthType of
+         fatServer:
+            begin
+               CommandLine := CommandLine + ' -i ' +
+                  QuoteArgument(ScriptFile);
+               EnvironmentBlock := BuildEnvironmentBlock(
+                  ACredential.UserName, ACredential.Password);
+            end;
+         fatFile:
+            begin
+               CommandLine := CommandLine + ' -fet ' +
+                  QuoteArgument(ACredential.PasswordFile) +
+                  ' -i ' + QuoteArgument(ScriptFile);
+               EnvironmentBlock := BuildEnvironmentBlock(
+                  ACredential.UserName, '');
+            end;
+         fatWindows:
+            begin
+               CommandLine := CommandLine + ' -tr -i ' +
+                  QuoteArgument(ScriptFile);
+               EnvironmentBlock := BuildEnvironmentBlock('', '');
+            end;
+      end;
+      CommandLine := CommandLine + ' ' +
+         QuoteArgument(BuildDatabaseTarget(ADatabasePath));
+
+      ProcessResult := RunHiddenProcess(AIsqlPath, CommandLine,
+         EnvironmentBlock, ExtractFileDir(AIsqlPath));
+      Result.ProcessStarted := ProcessResult.ProcessStarted;
+      Result.ExitCode := ProcessResult.ExitCode;
+      Result.ErrorMessage := ProcessResult.ErrorMessage;
+
+      OutputText := ProcessResult.StandardError;
+      if Trim(ProcessResult.StandardOutput) <> '' then begin
+         if OutputText <> '' then begin
+            OutputText := OutputText + sLineBreak;
+         end;
+         OutputText := OutputText + Trim(ProcessResult.StandardOutput);
+      end;
+      OutputText := RedactSecret(OutputText, ACredential.Password);
+      Result.Output := OutputText;
+
+      if not Result.ProcessStarted then begin
+         Exit;
+      end;
+      if Result.ErrorMessage <> '' then begin
+         Exit;
+      end;
+
+      Result.Success := Result.ExitCode = 0;
+      if Result.Success and
+         (ContainsText(OutputText, 'Statement failed') or
+          ContainsText(OutputText, 'SQLSTATE') or
+          ContainsText(OutputText, 'SQLCODE')) then begin
+         Result.Success := False;
+      end;
+      if not Result.Success then begin
+         Result.ErrorMessage :=
+            'No se pudo comprobar la conexi'#243'n con Firebird.';
+      end;
+   finally
+      if (ScriptFile <> '') and FileExists(ScriptFile) then begin
+         try
+            TFile.Delete(ScriptFile);
+         except
+            { Ignore cleanup failures of the temporary SQL file. }
+         end;
+      end;
    end;
 end;
 

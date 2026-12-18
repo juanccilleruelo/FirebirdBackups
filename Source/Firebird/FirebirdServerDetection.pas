@@ -10,8 +10,10 @@ type
     ServerVersion    : string;
     GbakInstalled    : Boolean;
     NbackupInstalled : Boolean;
+    IsqlInstalled    : Boolean;
     GbakPath         : string;
     NbackupPath      : string;
+    IsqlPath         : string;
   end;
 
 function DetectFirebirdEnvironment: TFirebirdEnvironmentStatus;
@@ -324,8 +326,10 @@ begin
    Result.ServerVersion := '';
    Result.GbakInstalled := False;
    Result.NbackupInstalled := False;
+   Result.IsqlInstalled := False;
    Result.GbakPath := '';
    Result.NbackupPath := '';
+   Result.IsqlPath := '';
 
    ServiceInstalled := False;
    ServiceRunning := False;
@@ -376,13 +380,19 @@ begin
    Result.GbakPath := IncludeTrailingPathDelimiter(ToolsDirectory) + 'gbak.exe';
    Result.NbackupPath := IncludeTrailingPathDelimiter(ToolsDirectory) +
       'nbackup.exe';
+   Result.IsqlPath := IncludeTrailingPathDelimiter(ToolsDirectory) +
+      'isql.exe';
    Result.GbakInstalled := FileExists(Result.GbakPath);
    Result.NbackupInstalled := FileExists(Result.NbackupPath);
+   Result.IsqlInstalled := FileExists(Result.IsqlPath);
    if not Result.GbakInstalled then begin
       Result.GbakPath := '';
    end;
    if not Result.NbackupInstalled then begin
       Result.NbackupPath := '';
+   end;
+   if not Result.IsqlInstalled then begin
+      Result.IsqlPath := '';
    end;
 end;
 
