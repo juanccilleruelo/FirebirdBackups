@@ -1,0 +1,162 @@
+object NotificationSettingsForm: TNotificationSettingsForm
+  BorderIcons = [biSystemMenu]
+  BorderStyle = bsDialog
+  Caption = 'Configuraci'#243'n de notificaciones'
+  ClientHeight = 500
+  ClientWidth = 620
+  Color = clBtnFace
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -12
+  Font.Name = 'Segoe UI'
+  Font.Style = []
+  Position = poOwnerFormCenter
+  TextHeight = 15
+  object EnabledCheckBox: TCheckBox
+    Left = 20
+    Top = 18
+    Width = 320
+    Height = 19
+    Caption = 'Activar notificaciones de Windows'
+    TabOrder = 0
+    OnClick = EnabledCheckBoxClick
+  end
+  object InfoLabel: TLabel
+    Left = 20
+    Top = 44
+    Width = 580
+    Height = 32
+    AutoSize = False
+    Caption = 
+      'Las notificaciones se muestran al usuario actual mediante el '#225'rea ' +
+      'de notificaciones de Windows.'
+    WordWrap = True
+  end
+  object ResultsGroup: TGroupBox
+    Left = 20
+    Top = 92
+    Width = 580
+    Height = 92
+    Caption = 'Notificar seg'#250'n el resultado'
+    TabOrder = 1
+    object SuccessCheckBox: TCheckBox
+      Left = 20
+      Top = 30
+      Width = 160
+      Height = 19
+      Caption = 'Correcto'
+      TabOrder = 0
+    end
+    object WarningCheckBox: TCheckBox
+      Left = 200
+      Top = 30
+      Width = 160
+      Height = 19
+      Caption = 'Atenci'#243'n'
+      TabOrder = 1
+    end
+    object ErrorCheckBox: TCheckBox
+      Left = 380
+      Top = 30
+      Width = 160
+      Height = 19
+      Caption = 'Error'
+      TabOrder = 2
+    end
+  end
+  object CategoriesGroup: TGroupBox
+    Left = 20
+    Top = 200
+    Width = 580
+    Height = 200
+    Caption = 'Notificar seg'#250'n la tarea'
+    TabOrder = 2
+    object BackupCheckBox: TCheckBox
+      Left = 20
+      Top = 30
+      Width = 240
+      Height = 19
+      Caption = 'Copia f'#237'sica (nbackup)'
+      TabOrder = 0
+    end
+    object LogicalCheckBox: TCheckBox
+      Left = 300
+      Top = 30
+      Width = 240
+      Height = 19
+      Caption = 'Copia l'#243'gica (gbak)'
+      TabOrder = 1
+    end
+    object RestoreCheckBox: TCheckBox
+      Left = 20
+      Top = 62
+      Width = 240
+      Height = 19
+      Caption = 'Restauraci'#243'n'
+      TabOrder = 2
+    end
+    object VerifyCheckBox: TCheckBox
+      Left = 300
+      Top = 62
+      Width = 240
+      Height = 19
+      Caption = 'Verificaci'#243'n'
+      TabOrder = 3
+    end
+    object ScheduleCheckBox: TCheckBox
+      Left = 20
+      Top = 94
+      Width = 240
+      Height = 19
+      Caption = 'Agenda'
+      TabOrder = 4
+    end
+    object RetentionCheckBox: TCheckBox
+      Left = 300
+      Top = 94
+      Width = 240
+      Height = 19
+      Caption = 'Retenci'#243'n'
+      TabOrder = 5
+    end
+    object ConnectionCheckBox: TCheckBox
+      Left = 20
+      Top = 126
+      Width = 240
+      Height = 19
+      Caption = 'Conexi'#243'n'
+      TabOrder = 6
+    end
+  end
+  object HintLabel: TLabel
+    Left = 20
+    Top = 414
+    Width = 580
+    Height = 32
+    AutoSize = False
+    Caption = 
+      'Las notificaciones solo se muestran mientras FirebirdBackups est'#233' ' +
+      'abierto. Los cambios se aplican al aceptar.'
+    WordWrap = True
+  end
+  object AcceptButton: TButton
+    Left = 410
+    Top = 456
+    Width = 90
+    Height = 28
+    Caption = 'Aceptar'
+    Default = True
+    TabOrder = 3
+    OnClick = AcceptButtonClick
+  end
+  object CancelButton: TButton
+    Left = 510
+    Top = 456
+    Width = 90
+    Height = 28
+    Cancel = True
+    Caption = 'Cancelar'
+    ModalResult = 2
+    TabOrder = 4
+  end
+end

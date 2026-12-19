@@ -18,6 +18,7 @@ uses
    GbakExecutor in 'Source\Backup\GbakExecutor.pas',
    NBackupExecutor in 'Source\Backup\NBackupExecutor.pas',
    BackupRuntime in 'Source\Backup\BackupRuntime.pas',
+   WindowsNotifications in 'Source\Backup\WindowsNotifications.pas',
    BackupRetention in 'Source\Backup\BackupRetention.pas',
    BackupRestore in 'Source\Backup\BackupRestore.pas',
    BackupScheduler in 'Source\Backup\BackupScheduler.pas',
@@ -27,6 +28,8 @@ uses
    Credentials in 'Source\Forms\Credentials.pas' {CredentialsForm},
    Schedule in 'Source\Forms\Schedule.pas' {ScheduleForm},
    LogicalSchedule in 'Source\Forms\LogicalSchedule.pas' {LogicalScheduleForm},
+   NotificationSettings in 'Source\Forms\NotificationSettings.pas'
+      {NotificationSettingsForm},
    Main in 'Source\Forms\Main.pas' {MainForm};
 
 {$R *.res}

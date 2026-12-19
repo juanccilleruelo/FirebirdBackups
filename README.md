@@ -306,8 +306,9 @@ comprobar el acceso, la escritura y el espacio que informa el sistema de
 archivos. Si el destino no está disponible o no se puede escribir, se registra
 un error. Cualquier fallo posterior de `nbackup` o `gbak` también se registra.
 
-Estos errores se guardan en el registro de actividad con severidad de error. Las
-notificaciones por correo o por Windows todavía no están implementadas.
+Estos errores se guardan en el registro de actividad con severidad de error y,
+si las notificaciones de Windows están activadas para ese tipo de tarea, se
+muestran al usuario.
 
 ## Registro de actividad
 
@@ -335,6 +336,29 @@ datos no se borran.
 - Naranja: avisos o tareas que requieren atención, como ejecuciones perdidas u
   omitidas.
 - Rojo: fallos de ejecución, conexión, retención, restauración o verificación.
+
+## Notificaciones de Windows
+
+El menú principal **Configuración > Notificaciones...** abre las preferencias de
+las notificaciones. Se pueden activar o desactivar globalmente y filtrar por
+resultado (**Correcto**, **Atención**, **Error**) y por tarea (**Copia física**,
+**Copia lógica**, **Restauración**, **Verificación**, **Agenda**, **Retención** y
+**Conexión**).
+
+Las notificaciones se muestran al usuario que tiene abierta la aplicación mediante
+el icono de FirebirdBackups en el área de notificaciones de Windows. El título
+indica el resultado y la tarea, y el texto incluye la base de datos, el mensaje
+del registro y su detalle. El detalle se recorta si es demasiado largo para una
+notificación del sistema. Al hacer doble clic en el icono se recupera la ventana
+principal.
+
+Por defecto todas las combinaciones están activadas. Solo se notifican las
+entradas nuevas generadas mientras la aplicación está abierta; al arrancar no se
+reenvía el historial anterior.
+
+No se envían correos electrónicos. Sin un servidor SMTP ni un servicio externo
+no es posible enviar correo de forma autónoma desde el escritorio; `mailto:` o
+MAPI abrirían el cliente de correo y no sirven para avisos automáticos.
 
 ## Progreso de copias y restauraciones
 
@@ -379,8 +403,6 @@ La interfaz de usuario, la lógica de políticas, la persistencia, la ejecución
 2. Añadir una vista previa y una limpieza manual de la retención.
 3. Permitir configurar desde la interfaz el intervalo de verificación.
 4. Hacer configurables los timeouts y el margen de espacio.
-5. Añadir notificaciones por correo o por Windows a partir de los errores
-   registrados.
 
 ## Referencias
 

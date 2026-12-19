@@ -34,6 +34,20 @@ type
 
   TBackupRunInfos = array of TBackupRunInfo;
 
+  TNotificationSettings = record
+    Enabled         : Boolean;
+    NotifySuccess   : Boolean;
+    NotifyWarning   : Boolean;
+    NotifyError     : Boolean;
+    NotifyBackup    : Boolean;
+    NotifyLogical   : Boolean;
+    NotifyRestore   : Boolean;
+    NotifyVerify    : Boolean;
+    NotifySchedule  : Boolean;
+    NotifyRetention : Boolean;
+    NotifyConnection: Boolean;
+  end;
+
   TActivityLogEntry = record
     LogId        : Integer;
     LoggedAt     : TDateTime;
@@ -109,6 +123,7 @@ type
       out ARun: TBackupRunReference): Boolean;
     function GetLatestSuccessfulLogicalBackup(ADatabaseId: Integer;
       out ARun: TBackupRunReference): Boolean;
+    function GetNotificationSettings: TNotificationSettings;
     function GetLatestVerificationAt(ADatabaseId: Integer;
       out ADateTime: TDateTime): Boolean;
     function GetLatestActivityLogId: Integer;
@@ -118,6 +133,8 @@ type
     procedure Initialize;
     procedure RetireBackupRuns(const ARunIds: array of Integer);
     procedure SaveBackupSchedule(const ASchedule: TBackupSchedule);
+    procedure SaveNotificationSettings(
+      const ASettings: TNotificationSettings);
     procedure SetSchedulerLastCheckedAt(ADateTime: TDateTime);
     property DatabaseFileName: string read FDatabaseFileName;
   end;
@@ -237,6 +254,35 @@ const
       '   LAST_CHECKED_AT TEXT NOT NULL                   ' +
       ')';
 
+   CCreateNotificationSettingsTable =
+      'CREATE TABLE IF NOT EXISTS NOTIFICATION_SETTINGS (        ' +
+      '   SETTINGS_ID     INTEGER PRIMARY KEY                    ' +
+      '      CHECK (SETTINGS_ID = 1),                            ' +
+      '   ENABLED         INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (ENABLED IN (0, 1)),                          ' +
+      '   NOTIFY_SUCCESS  INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (NOTIFY_SUCCESS IN (0, 1)),                   ' +
+      '   NOTIFY_WARNING  INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (NOTIFY_WARNING IN (0, 1)),                   ' +
+      '   NOTIFY_ERROR    INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (NOTIFY_ERROR IN (0, 1)),                     ' +
+      '   NOTIFY_BACKUP   INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (NOTIFY_BACKUP IN (0, 1)),                    ' +
+      '   NOTIFY_LOGICAL  INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (NOTIFY_LOGICAL IN (0, 1)),                   ' +
+      '   NOTIFY_RESTORE  INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (NOTIFY_RESTORE IN (0, 1)),                   ' +
+      '   NOTIFY_VERIFY   INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (NOTIFY_VERIFY IN (0, 1)),                    ' +
+      '   NOTIFY_SCHEDULE INTEGER NOT NULL DEFAULT 1             ' +
+      '      CHECK (NOTIFY_SCHEDULE IN (0, 1)),                  ' +
+      '   NOTIFY_RETENTION INTEGER NOT NULL DEFAULT 1            ' +
+      '      CHECK (NOTIFY_RETENTION IN (0, 1)),                 ' +
+      '   NOTIFY_CONNECTION INTEGER NOT NULL DEFAULT 1           ' +
+      '      CHECK (NOTIFY_CONNECTION IN (0, 1)),                ' +
+      '   UPDATED_AT      TEXT NOT NULL                          ' +
+      ')';
+
    CBackfillBackupSchedules =
       'INSERT OR IGNORE INTO BACKUP_SCHEDULES (DB_ID, UPDATED_AT) ' +
       'SELECT DB_ID, ADDED_AT FROM DATABASES';
@@ -328,6 +374,21 @@ begin
    end;
    ADateTime := DatePart + TimePart;
    Result := True;
+end;
+
+function DefaultNotificationSettings: TNotificationSettings;
+begin
+   Result.Enabled := True;
+   Result.NotifySuccess := True;
+   Result.NotifyWarning := True;
+   Result.NotifyError := True;
+   Result.NotifyBackup := True;
+   Result.NotifyLogical := True;
+   Result.NotifyRestore := True;
+   Result.NotifyVerify := True;
+   Result.NotifySchedule := True;
+   Result.NotifyRetention := True;
+   Result.NotifyConnection := True;
 end;
 
 constructor TConfigurationDatabase.Create;
@@ -577,6 +638,7 @@ begin
    FConnection.ExecSQL(CCreateBackupRunsTable);
    FConnection.ExecSQL(CCreateActivityLogTable);
    FConnection.ExecSQL(CCreateSchedulerStateTable);
+   FConnection.ExecSQL(CCreateNotificationSettingsTable);
    EnsureBackupRunsRetiredColumn;
    EnsureBackupRunsOriginColumns;
    EnsureBackupSchedulesLogicalColumns;
@@ -939,6 +1001,101 @@ begin
             Query.FieldByName('BACKUP_FILE_PATH').AsString;
          Result := True;
       end;
+   finally
+      Query.Free;
+   end;
+end;
+
+function TConfigurationDatabase.GetNotificationSettings: TNotificationSettings;
+var
+   Query : TFDQuery;
+begin
+   Result := DefaultNotificationSettings;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT ENABLED, NOTIFY_SUCCESS, NOTIFY_WARNING, NOTIFY_ERROR, ' +
+         '       NOTIFY_BACKUP, NOTIFY_LOGICAL, NOTIFY_RESTORE, ' +
+         '       NOTIFY_VERIFY, NOTIFY_SCHEDULE, NOTIFY_RETENTION, ' +
+         '       NOTIFY_CONNECTION ' +
+         'FROM   NOTIFICATION_SETTINGS ' +
+         'WHERE  SETTINGS_ID = 1';
+      Query.Open;
+      if not Query.Eof then begin
+         Result.Enabled := Query.FieldByName('ENABLED').AsInteger <> 0;
+         Result.NotifySuccess :=
+            Query.FieldByName('NOTIFY_SUCCESS').AsInteger <> 0;
+         Result.NotifyWarning :=
+            Query.FieldByName('NOTIFY_WARNING').AsInteger <> 0;
+         Result.NotifyError :=
+            Query.FieldByName('NOTIFY_ERROR').AsInteger <> 0;
+         Result.NotifyBackup :=
+            Query.FieldByName('NOTIFY_BACKUP').AsInteger <> 0;
+         Result.NotifyLogical :=
+            Query.FieldByName('NOTIFY_LOGICAL').AsInteger <> 0;
+         Result.NotifyRestore :=
+            Query.FieldByName('NOTIFY_RESTORE').AsInteger <> 0;
+         Result.NotifyVerify :=
+            Query.FieldByName('NOTIFY_VERIFY').AsInteger <> 0;
+         Result.NotifySchedule :=
+            Query.FieldByName('NOTIFY_SCHEDULE').AsInteger <> 0;
+         Result.NotifyRetention :=
+            Query.FieldByName('NOTIFY_RETENTION').AsInteger <> 0;
+         Result.NotifyConnection :=
+            Query.FieldByName('NOTIFY_CONNECTION').AsInteger <> 0;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
+procedure TConfigurationDatabase.SaveNotificationSettings(
+   const ASettings: TNotificationSettings);
+var
+   Query : TFDQuery;
+begin
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'INSERT INTO NOTIFICATION_SETTINGS (                       ' +
+         '   SETTINGS_ID, ENABLED, NOTIFY_SUCCESS, NOTIFY_WARNING,   ' +
+         '   NOTIFY_ERROR, NOTIFY_BACKUP, NOTIFY_LOGICAL,             ' +
+         '   NOTIFY_RESTORE, NOTIFY_VERIFY, NOTIFY_SCHEDULE,         ' +
+         '   NOTIFY_RETENTION, NOTIFY_CONNECTION, UPDATED_AT)        ' +
+         'VALUES (                                                   ' +
+         '   1, :prmENABLED, :prmNOTIFY_SUCCESS, :prmNOTIFY_WARNING, ' +
+         '   :prmNOTIFY_ERROR, :prmNOTIFY_BACKUP, :prmNOTIFY_LOGICAL, ' +
+         '   :prmNOTIFY_RESTORE, :prmNOTIFY_VERIFY, :prmNOTIFY_SCHEDULE, ' +
+         '   :prmNOTIFY_RETENTION, :prmNOTIFY_CONNECTION, :prmUPDATED_AT) ' +
+         'ON CONFLICT(SETTINGS_ID) DO UPDATE SET                    ' +
+         '   ENABLED = excluded.ENABLED,                            ' +
+         '   NOTIFY_SUCCESS = excluded.NOTIFY_SUCCESS,              ' +
+         '   NOTIFY_WARNING = excluded.NOTIFY_WARNING,              ' +
+         '   NOTIFY_ERROR = excluded.NOTIFY_ERROR,                  ' +
+         '   NOTIFY_BACKUP = excluded.NOTIFY_BACKUP,                ' +
+         '   NOTIFY_LOGICAL = excluded.NOTIFY_LOGICAL,              ' +
+         '   NOTIFY_RESTORE = excluded.NOTIFY_RESTORE,              ' +
+         '   NOTIFY_VERIFY = excluded.NOTIFY_VERIFY,                ' +
+         '   NOTIFY_SCHEDULE = excluded.NOTIFY_SCHEDULE,            ' +
+         '   NOTIFY_RETENTION = excluded.NOTIFY_RETENTION,          ' +
+         '   NOTIFY_CONNECTION = excluded.NOTIFY_CONNECTION,        ' +
+         '   UPDATED_AT = excluded.UPDATED_AT';
+      Query.ParamByName('prmENABLED'          ).AsInteger := Ord(ASettings.Enabled);
+      Query.ParamByName('prmNOTIFY_SUCCESS'   ).AsInteger := Ord(ASettings.NotifySuccess);
+      Query.ParamByName('prmNOTIFY_WARNING'   ).AsInteger := Ord(ASettings.NotifyWarning);
+      Query.ParamByName('prmNOTIFY_ERROR'     ).AsInteger := Ord(ASettings.NotifyError);
+      Query.ParamByName('prmNOTIFY_BACKUP'    ).AsInteger := Ord(ASettings.NotifyBackup);
+      Query.ParamByName('prmNOTIFY_LOGICAL'   ).AsInteger := Ord(ASettings.NotifyLogical);
+      Query.ParamByName('prmNOTIFY_RESTORE'   ).AsInteger := Ord(ASettings.NotifyRestore);
+      Query.ParamByName('prmNOTIFY_VERIFY'    ).AsInteger := Ord(ASettings.NotifyVerify);
+      Query.ParamByName('prmNOTIFY_SCHEDULE'  ).AsInteger := Ord(ASettings.NotifySchedule);
+      Query.ParamByName('prmNOTIFY_RETENTION' ).AsInteger := Ord(ASettings.NotifyRetention);
+      Query.ParamByName('prmNOTIFY_CONNECTION').AsInteger := Ord(ASettings.NotifyConnection);
+      Query.ParamByName('prmUPDATED_AT'       ).AsString  :=
+         FormatDateTime(CLocalDateTimeFormat, Now);
+      Query.ExecSQL;
    finally
       Query.Free;
    end;

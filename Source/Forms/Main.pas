@@ -17,7 +17,8 @@ uses
   Vcl.Menus,
   Vcl.StdCtrls,
   System.Classes,
-  Vcl.ToolWin;
+  Vcl.ToolWin,
+  WindowsNotifications;
 
 type
   TMainForm = class(TForm)
@@ -34,6 +35,8 @@ type
     FConfigurationDatabase: TConfigurationDatabase;
     FLogicalStateImages: TImageList;
     FLoadingDatabases: Boolean;
+    FLastNotifiedLogId: Integer;
+    FNotificationService: TWindowsNotificationService;
     FServerRunning: Boolean;
     procedure AddBackupDeletionLog(ADatabaseId: Integer;
       const ADatabaseName, ASeverity, AMessage, ADetail: string;
@@ -55,6 +58,7 @@ type
     function GetSelectedDatabaseId: Integer;
     function GetSelectedDatabaseName: string;
     procedure LoadDatabaseNodes;
+    procedure NotifyNewActivity;
     procedure ReloadActivityLog(AForce: Boolean);
     procedure RefreshBackupNodes(AForce: Boolean = False);
     procedure RestoreBackupNode(ANode: TTreeNode);
@@ -73,9 +77,9 @@ type
     MainMenu: TMainMenu;
     FileMenuItem: TMenuItem;
     FileExitMenuItem: TMenuItem;
-    DatabasesMenuItem: TMenuItem;
-    BackupsMenuItem: TMenuItem;
-    ToolsMenuItem: TMenuItem;
+    ViewMenuItem: TMenuItem;
+    SettingsMenuItem: TMenuItem;
+    NotificationSettingsMenuItem: TMenuItem;
     HelpMenuItem: TMenuItem;
     HelpAboutMenuItem: TMenuItem;
     DatabasePanel: TPanel;
@@ -146,6 +150,7 @@ type
     procedure FileExitMenuItemClick(Sender: TObject);
     procedure HelpAboutMenuItemClick(Sender: TObject);
     procedure MainFormCloseQuery(Sender: TObject; var CanClose: Boolean);
+    procedure NotificationSettingsMenuItemClick(Sender: TObject);
     procedure ProgressTimerTimer(Sender: TObject);
     procedure RestoreBackupMenuItemClick(Sender: TObject);
     procedure SchedulerTimerTimer(Sender: TObject);
@@ -162,6 +167,7 @@ uses
    BackupRetention,
    BackupRuntime,
    LogicalSchedule,
+   NotificationSettings,
    Schedule,
    FirebirdServerDetection,
    FirebirdCredentials,
@@ -375,6 +381,10 @@ begin
       FBackupScheduler.Free;
       FBackupScheduler := nil;
    end;
+   if FNotificationService <> nil then begin
+      FNotificationService.Free;
+      FNotificationService := nil;
+   end;
    PruneAllRetiredBackupHistory(FConfigurationDatabase);
    EnsureLogicalStateImages;
    LoadDatabaseNodes;
@@ -383,6 +393,11 @@ begin
    FBackupScheduler.Initialize;
    FBackupVerification :=
       TBackupVerificationScheduler.Create(FConfigurationDatabase);
+   FNotificationService :=
+      TWindowsNotificationService.Create(Application.Icon);
+   FNotificationService.UpdateSettings(
+      FConfigurationDatabase.GetNotificationSettings);
+   FLastNotifiedLogId := FConfigurationDatabase.GetLatestActivityLogId;
    SchedulerTimer.Enabled := True;
    ActivityLogTimer.Enabled := True;
    ProgressTimer.Enabled := True;
@@ -402,6 +417,7 @@ begin
    end;
    FBackupScheduler.Free;
    FBackupVerification.Free;
+   FNotificationService.Free;
    inherited Destroy;
 end;
 
@@ -445,6 +461,33 @@ procedure TMainForm.ActivityLogTimerTimer(Sender: TObject);
 begin
    ReloadActivityLog(False);
    RefreshBackupNodes;
+   NotifyNewActivity;
+end;
+
+procedure TMainForm.NotifyNewActivity;
+var
+   Entries     : TActivityLogEntries;
+   Index       : Integer;
+   LatestLogId : Integer;
+begin
+   if (FConfigurationDatabase = nil) or (FNotificationService = nil) then begin
+      Exit;
+   end;
+
+   Entries := FConfigurationDatabase.GetActivityLogEntries(200, 0);
+   LatestLogId := FLastNotifiedLogId;
+   try
+      for Index := High(Entries) downto Low(Entries) do begin
+         if Entries[Index].LogId > FLastNotifiedLogId then begin
+            if Entries[Index].LogId > LatestLogId then begin
+               LatestLogId := Entries[Index].LogId;
+            end;
+            FNotificationService.Notify(Entries[Index]);
+         end;
+      end;
+   finally
+      FLastNotifiedLogId := LatestLogId;
+   end;
 end;
 
 procedure TMainForm.DatabaseTreeViewChange(Sender: TObject; Node: TTreeNode);
@@ -1207,6 +1250,27 @@ begin
    end;
 end;
 
+procedure TMainForm.NotificationSettingsMenuItemClick(Sender: TObject);
+var
+   SettingsForm : TNotificationSettingsForm;
+begin
+   if FConfigurationDatabase = nil then begin
+      Exit;
+   end;
+   SettingsForm := TNotificationSettingsForm.Create(Self);
+   try
+      SettingsForm.Initialize(FConfigurationDatabase);
+      if SettingsForm.ShowModal = mrOk then begin
+         if FNotificationService <> nil then begin
+            FNotificationService.UpdateSettings(
+               FConfigurationDatabase.GetNotificationSettings);
+         end;
+      end;
+   finally
+      SettingsForm.Free;
+   end;
+end;
+
 procedure TMainForm.LoadDatabaseNodes;
 var
    DatabaseReference  : TDatabaseReference;
@@ -1792,8 +1856,6 @@ begin
    DatabaseTreeView.Enabled := FServerRunning;
    EditScheduleMenuItem.Enabled := FServerRunning;
    DeleteDatabaseMenuItem.Enabled := FServerRunning;
-   BackupsMenuItem.Enabled := FServerRunning;
-   ViewActivityLogMenuItem.Enabled := FServerRunning;
 end;
 
 procedure TMainForm.UpdateSelectedDatabaseStatus;
@@ -1813,7 +1875,7 @@ end;
 
 procedure TMainForm.ViewActivityLogMenuItemClick(Sender: TObject);
 begin
-   if (not FServerRunning) or (FConfigurationDatabase = nil) then begin
+   if FConfigurationDatabase = nil then begin
       Exit;
    end;
    if FActivityLogForm = nil then begin

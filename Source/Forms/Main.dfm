@@ -663,32 +663,30 @@ object MainForm: TMainForm
     Left = 40
     Top = 40
     object FileMenuItem: TMenuItem
-      Caption = '&File'
+      Caption = '&Archivo'
       object FileExitMenuItem: TMenuItem
-        Caption = 'E&xit'
+        Caption = '&Salir'
         OnClick = FileExitMenuItemClick
       end
     end
-    object DatabasesMenuItem: TMenuItem
-      Caption = '&Databases'
-      Enabled = False
-    end
-    object BackupsMenuItem: TMenuItem
-      Caption = '&Backups'
-      Enabled = False
+    object ViewMenuItem: TMenuItem
+      Caption = '&Ver'
       object ViewActivityLogMenuItem: TMenuItem
-        Caption = 'Ver registro...'
+        Caption = 'Ver &registro...'
         OnClick = ViewActivityLogMenuItemClick
       end
     end
-    object ToolsMenuItem: TMenuItem
-      Caption = '&Tools'
-      Enabled = False
+    object SettingsMenuItem: TMenuItem
+      Caption = '&Configuraci'#243'n'
+      object NotificationSettingsMenuItem: TMenuItem
+        Caption = '&Notificaciones...'
+        OnClick = NotificationSettingsMenuItemClick
+      end
     end
     object HelpMenuItem: TMenuItem
-      Caption = '&Help'
+      Caption = 'A&yuda'
       object HelpAboutMenuItem: TMenuItem
-        Caption = '&About...'
+        Caption = '&Acerca de...'
         OnClick = HelpAboutMenuItemClick
       end
     end
