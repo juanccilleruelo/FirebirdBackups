@@ -83,6 +83,7 @@ uses
    BackupRetention,
    BackupRuntime,
    Credentials,
+   ExternalTool,
    FirebirdServerDetection,
    NBackupExecutor,
    System.Classes,
@@ -323,7 +324,8 @@ begin
    Request.Password := Credential.Password;
    Request.PasswordFile := Credential.PasswordFile;
 
-   if not TryBeginBackup(FDatabaseId, ALevel, FDatabaseName, FDatabasePath) then begin
+   if not TryBeginBackup(FDatabaseId, bmNBackup, ALevel, FDatabaseName,
+      FDatabasePath) then begin
       LogNotExecuted(ALevel, 'ya hay otra copia en curso.');
       ShowError('Ya hay una copia en curso para esta base de datos.');
       Exit;
@@ -602,7 +604,7 @@ begin
       Destination := NormalizeDirectory(Destination);
    end;
 
-   Schedule.DatabaseId := FDatabaseId;
+   Schedule := FConfigurationDatabase.GetBackupSchedule(FDatabaseId);
    Schedule.Active := ActiveCheckBox.Checked;
    Schedule.IncrementalEnabled := IncrementalEnabledCheckBox.Checked;
    Schedule.DestinationPath := Destination;
@@ -659,7 +661,9 @@ begin
    if (FConfigurationDatabase = nil) or (ProgressTimer = nil) then begin
       Exit;
    end;
-   if GetBackupProgress(FDatabaseId, Progress) then begin
+   if (GetBackupProgress(FDatabaseId, Progress)) and
+      (Progress.Kind = bokBackup) and
+      (Progress.Method = bmNBackup) then begin
       FCompletionUntil := 0;
       BackupProgressBar.Position := Progress.Percent;
       BackupProgressBar.Visible := True;

@@ -6,6 +6,10 @@ uses
   FireDAC.Comp.Client;
 
 type
+  TBackupMethod = (bmNBackup, bmGbak);
+
+  TLogicalScheduleFrequency = (lsfWeekly, lsfMonthly);
+
   TDatabaseReference = record
     DatabaseId   : Integer;
     DisplayName  : string;
@@ -16,6 +20,7 @@ type
 
   TBackupRunInfo = record
     RunId           : Integer;
+    BackupMethod    : TBackupMethod;
     BackupLevel     : Integer;
     ChainBaseRunId  : Integer;
     DestinationPath : string;
@@ -23,6 +28,8 @@ type
     StartedAt       : TDateTime;
     FinishedAt      : TDateTime;
     RetiredAt       : TDateTime;
+    SourceSize      : Int64;
+    OutputSize      : Int64;
   end;
 
   TBackupRunInfos = array of TBackupRunInfo;
@@ -49,6 +56,13 @@ type
     FullBackupTime     : string;
     IncrementalTime    : string;
     RetentionChains    : Integer;
+    LogicalActive      : Boolean;
+    LogicalFrequency   : TLogicalScheduleFrequency;
+    LogicalWeekday     : Integer;
+    LogicalDayOfMonth  : Integer;
+    LogicalTime        : string;
+    LogicalDestination : string;
+    LogicalRetention   : Integer;
     UpdatedAt          : TDateTime;
   end;
 
@@ -65,7 +79,9 @@ type
     FConnection: TFDConnection;
     procedure BackfillBackupSchedules;
     procedure CreateSchema;
+    procedure EnsureBackupRunsOriginColumns;
     procedure EnsureBackupRunsRetiredColumn;
+    procedure EnsureBackupSchedulesLogicalColumns;
     function HasColumn(const ATableName, AColumnName: string): Boolean;
   public
     constructor Create;
@@ -77,7 +93,9 @@ type
     procedure AddBackupRun(ADatabaseId, ABackupLevel, AChainBaseRunId: Integer;
       const ADestinationPath, ABackupFilePath: string;
       AStartedAt, AFinishedAt: TDateTime; AExitCode: Integer;
-      const AOutcome, ADiagnostics: string);
+      const AOutcome, ADiagnostics: string;
+      ABackupMethod: TBackupMethod = bmNBackup;
+      ASourceSize: Int64 = 0; AOutputSize: Int64 = 0);
     function DeleteDatabase(ADatabaseId: Integer): Boolean;
     procedure DeleteRetiredBackupRuns(const ARunIds: array of Integer);
     function GetActivityLogEntries(ALimit: Integer;
@@ -88,6 +106,8 @@ type
       out ADatabaseReference: TDatabaseReference): Boolean;
     function GetDatabases: TDatabaseReferences;
     function GetLatestSuccessfulFullBackup(ADatabaseId: Integer;
+      out ARun: TBackupRunReference): Boolean;
+    function GetLatestSuccessfulLogicalBackup(ADatabaseId: Integer;
       out ARun: TBackupRunReference): Boolean;
     function GetLatestVerificationAt(ADatabaseId: Integer;
       out ADateTime: TDateTime): Boolean;
@@ -146,6 +166,21 @@ const
       '      AND CAST(substr(NBACKUP_INCREMENTAL_TIME, 1, 2) AS INTEGER) < 24),   ' +
       '   NBACKUP_RETENTION_CHAINS    INTEGER NOT NULL DEFAULT 2                  ' +
       '      CHECK (NBACKUP_RETENTION_CHAINS >= 1),                               ' +
+      '   LOGICAL_ACTIVE               INTEGER NOT NULL DEFAULT 0                  ' +
+      '      CHECK (LOGICAL_ACTIVE IN (0, 1)),                                    ' +
+      '   LOGICAL_FREQUENCY            TEXT NOT NULL DEFAULT ' + #39'weekly'#39 + ' ' +
+      '      CHECK (LOGICAL_FREQUENCY IN (' + #39'weekly'#39 + ', ' +
+      #39'monthly'#39 + ')), ' +
+      '   LOGICAL_WEEKDAY              INTEGER NOT NULL DEFAULT 7                  ' +
+      '      CHECK (LOGICAL_WEEKDAY BETWEEN 1 AND 7),                             ' +
+      '   LOGICAL_DAY_OF_MONTH         INTEGER NOT NULL DEFAULT 1                  ' +
+      '      CHECK (LOGICAL_DAY_OF_MONTH BETWEEN 1 AND 31),                       ' +
+      '   LOGICAL_TIME                 TEXT NOT NULL DEFAULT ' + #39'04:00'#39 + ' ' +
+      '      CHECK (LOGICAL_TIME GLOB ' + #39'[0-2][0-9]:[0-5][0-9]'#39 + ' ' +
+      '      AND CAST(substr(LOGICAL_TIME, 1, 2) AS INTEGER) < 24),               ' +
+      '   LOGICAL_DESTINATION_PATH     TEXT NOT NULL DEFAULT ' + #39#39 + ',       ' +
+      '   LOGICAL_RETENTION_COPIES     INTEGER NOT NULL DEFAULT 4                  ' +
+      '      CHECK (LOGICAL_RETENTION_COPIES >= 1),                               ' +
       '   UPDATED_AT                  TEXT NOT NULL,                              ' +
       '   CONSTRAINT FK_BACKUP_SCHEDULES_DATABASE                                 ' +
       '      FOREIGN KEY (DB_ID) REFERENCES DATABASES (DB_ID)                     ' +
@@ -166,6 +201,11 @@ const
       '   EXIT_CODE            INTEGER,                                      ' +
       '   OUTCOME              TEXT NOT NULL,                                ' +
       '   DIAGNOSTICS          TEXT NOT NULL DEFAULT ' + #39#39 + ', ' +
+      '   BACKUP_METHOD        TEXT NOT NULL DEFAULT ' + #39'nbackup'#39 + ' ' +
+      '      CHECK (BACKUP_METHOD IN (' + #39'nbackup'#39 + ', ' +
+      #39'gbak'#39 + ')), ' +
+      '   SOURCE_SIZE          INTEGER NOT NULL DEFAULT 0,                   ' +
+      '   OUTPUT_SIZE          INTEGER NOT NULL DEFAULT 0,                   ' +
       '   RETIRED_AT           TEXT,                                         ' +
       '   CONSTRAINT FK_BACKUP_RUNS_DATABASE                                 ' +
       '      FOREIGN KEY (DB_ID) REFERENCES DATABASES (DB_ID)                ' +
@@ -201,6 +241,48 @@ const
       'INSERT OR IGNORE INTO BACKUP_SCHEDULES (DB_ID, UPDATED_AT) ' +
       'SELECT DB_ID, ADDED_AT FROM DATABASES';
    CLocalDateTimeFormat = 'yyyy"-"mm"-"dd" "hh":"nn":"ss';
+
+function BackupMethodToText(AMethod: TBackupMethod): string;
+begin
+   case AMethod of
+      bmGbak:
+         Result := 'gbak';
+      else
+         Result := 'nbackup';
+   end;
+end;
+
+function BackupMethodFromText(const AText: string): TBackupMethod;
+begin
+   if SameText(AText, 'gbak') then begin
+      Result := bmGbak;
+   end
+   else begin
+      Result := bmNBackup;
+   end;
+end;
+
+function LogicalFrequencyToText(
+   AFrequency: TLogicalScheduleFrequency): string;
+begin
+   if AFrequency = lsfMonthly then begin
+      Result := 'monthly';
+   end
+   else begin
+      Result := 'weekly';
+   end;
+end;
+
+function LogicalFrequencyFromText(
+   const AText: string): TLogicalScheduleFrequency;
+begin
+   if SameText(AText, 'monthly') then begin
+      Result := lsfMonthly;
+   end
+   else begin
+      Result := lsfWeekly;
+   end;
+end;
 
 function ParseStoredDateTime(const AText: string;
    out ADateTime: TDateTime): Boolean;
@@ -265,7 +347,8 @@ end;
 procedure TConfigurationDatabase.AddBackupRun(ADatabaseId, ABackupLevel,
    AChainBaseRunId: Integer; const ADestinationPath, ABackupFilePath: string;
    AStartedAt, AFinishedAt: TDateTime; AExitCode: Integer;
-   const AOutcome, ADiagnostics: string);
+   const AOutcome, ADiagnostics: string;
+   ABackupMethod: TBackupMethod; ASourceSize: Int64; AOutputSize: Int64);
 var
    Query : TFDQuery;
 begin
@@ -276,11 +359,12 @@ begin
          'INSERT INTO BACKUP_RUNS (                                             ' +
          '   DB_ID, BACKUP_LEVEL, CHAIN_BASE_RUN_ID, DESTINATION_PATH,          ' +
          '   BACKUP_FILE_PATH, STARTED_AT, FINISHED_AT, EXIT_CODE,              ' +
-         '   OUTCOME, DIAGNOSTICS)                                              ' +
+         '   OUTCOME, DIAGNOSTICS, BACKUP_METHOD, SOURCE_SIZE, OUTPUT_SIZE)     ' +
          'VALUES (                                                              ' +
          '   :prmDB_ID, :prmBACKUP_LEVEL, :prmCHAIN_BASE_RUN_ID,                ' +
          '   :prmDESTINATION_PATH, :prmBACKUP_FILE_PATH, :prmSTARTED_AT,        ' +
-         '   :prmFINISHED_AT, :prmEXIT_CODE, :prmOUTCOME, :prmDIAGNOSTICS)';
+         '   :prmFINISHED_AT, :prmEXIT_CODE, :prmOUTCOME, :prmDIAGNOSTICS,      ' +
+         '   :prmBACKUP_METHOD, :prmSOURCE_SIZE, :prmOUTPUT_SIZE)';
       Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
       Query.ParamByName('prmBACKUP_LEVEL').AsInteger := ABackupLevel;
       if AChainBaseRunId > 0 then begin
@@ -297,6 +381,10 @@ begin
       Query.ParamByName('prmEXIT_CODE'       ).AsInteger := AExitCode;
       Query.ParamByName('prmOUTCOME'         ).AsString  := AOutcome;
       Query.ParamByName('prmDIAGNOSTICS'     ).AsString  := ADiagnostics;
+      Query.ParamByName('prmBACKUP_METHOD'   ).AsString  :=
+         BackupMethodToText(ABackupMethod);
+      Query.ParamByName('prmSOURCE_SIZE'     ).AsLargeInt := ASourceSize;
+      Query.ParamByName('prmOUTPUT_SIZE'     ).AsLargeInt := AOutputSize;
       Query.ExecSQL;
    finally
       Query.Free;
@@ -395,11 +483,67 @@ begin
    FConnection.ExecSQL(CBackfillBackupSchedules);
 end;
 
+procedure TConfigurationDatabase.EnsureBackupRunsOriginColumns;
+begin
+   if not HasColumn('BACKUP_RUNS', 'BACKUP_METHOD') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_RUNS ADD COLUMN BACKUP_METHOD TEXT NOT NULL ' +
+         'DEFAULT ' + QuotedStr('nbackup'));
+   end;
+   if not HasColumn('BACKUP_RUNS', 'SOURCE_SIZE') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_RUNS ADD COLUMN SOURCE_SIZE INTEGER NOT NULL DEFAULT 0');
+   end;
+   if not HasColumn('BACKUP_RUNS', 'OUTPUT_SIZE') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_RUNS ADD COLUMN OUTPUT_SIZE INTEGER NOT NULL DEFAULT 0');
+   end;
+end;
+
 procedure TConfigurationDatabase.EnsureBackupRunsRetiredColumn;
 begin
    if not HasColumn('BACKUP_RUNS', 'RETIRED_AT') then begin
       FConnection.ExecSQL(
          'ALTER TABLE BACKUP_RUNS ADD COLUMN RETIRED_AT TEXT');
+   end;
+end;
+
+procedure TConfigurationDatabase.EnsureBackupSchedulesLogicalColumns;
+begin
+   if not HasColumn('BACKUP_SCHEDULES', 'LOGICAL_ACTIVE') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_SCHEDULES ADD COLUMN LOGICAL_ACTIVE INTEGER ' +
+         'NOT NULL DEFAULT 0');
+   end;
+   if not HasColumn('BACKUP_SCHEDULES', 'LOGICAL_FREQUENCY') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_SCHEDULES ADD COLUMN LOGICAL_FREQUENCY TEXT ' +
+         'NOT NULL DEFAULT ' + QuotedStr('weekly'));
+   end;
+   if not HasColumn('BACKUP_SCHEDULES', 'LOGICAL_WEEKDAY') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_SCHEDULES ADD COLUMN LOGICAL_WEEKDAY INTEGER ' +
+         'NOT NULL DEFAULT 7');
+   end;
+   if not HasColumn('BACKUP_SCHEDULES', 'LOGICAL_DAY_OF_MONTH') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_SCHEDULES ADD COLUMN LOGICAL_DAY_OF_MONTH ' +
+         'INTEGER NOT NULL DEFAULT 1');
+   end;
+   if not HasColumn('BACKUP_SCHEDULES', 'LOGICAL_TIME') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_SCHEDULES ADD COLUMN LOGICAL_TIME TEXT NOT NULL ' +
+         'DEFAULT ' + QuotedStr('04:00'));
+   end;
+   if not HasColumn('BACKUP_SCHEDULES', 'LOGICAL_DESTINATION_PATH') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_SCHEDULES ADD COLUMN LOGICAL_DESTINATION_PATH ' +
+         'TEXT NOT NULL DEFAULT ' + QuotedStr(''));
+   end;
+   if not HasColumn('BACKUP_SCHEDULES', 'LOGICAL_RETENTION_COPIES') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE BACKUP_SCHEDULES ADD COLUMN LOGICAL_RETENTION_COPIES ' +
+         'INTEGER NOT NULL DEFAULT 4');
    end;
 end;
 
@@ -434,6 +578,8 @@ begin
    FConnection.ExecSQL(CCreateActivityLogTable);
    FConnection.ExecSQL(CCreateSchedulerStateTable);
    EnsureBackupRunsRetiredColumn;
+   EnsureBackupRunsOriginColumns;
+   EnsureBackupSchedulesLogicalColumns;
    BackfillBackupSchedules;
 end;
 
@@ -601,6 +747,13 @@ begin
    Result.FullBackupTime := '03:00';
    Result.IncrementalTime := '02:00';
    Result.RetentionChains := 2;
+   Result.LogicalActive := False;
+   Result.LogicalFrequency := lsfWeekly;
+   Result.LogicalWeekday := 7;
+   Result.LogicalDayOfMonth := 1;
+   Result.LogicalTime := '04:00';
+   Result.LogicalDestination := '';
+   Result.LogicalRetention := 4;
    Result.UpdatedAt := 0;
 
    Query := TFDQuery.Create(nil);
@@ -610,6 +763,9 @@ begin
          'SELECT IS_ACTIVE, NBACKUP_INCREMENTAL_ENABLED, DESTINATION_PATH, ' +
          '       NBACKUP_FULL_WEEKDAY, NBACKUP_FULL_TIME, ' +
          '       NBACKUP_INCREMENTAL_TIME, NBACKUP_RETENTION_CHAINS, ' +
+         '       LOGICAL_ACTIVE, LOGICAL_FREQUENCY, LOGICAL_WEEKDAY, ' +
+         '       LOGICAL_DAY_OF_MONTH, LOGICAL_TIME, ' +
+         '       LOGICAL_DESTINATION_PATH, LOGICAL_RETENTION_COPIES, ' +
          '       UPDATED_AT ' +
          'FROM   BACKUP_SCHEDULES ' +
          'WHERE  DB_ID = :prmDB_ID';
@@ -629,6 +785,20 @@ begin
             Query.FieldByName('NBACKUP_INCREMENTAL_TIME').AsString;
          Result.RetentionChains :=
             Query.FieldByName('NBACKUP_RETENTION_CHAINS').AsInteger;
+         Result.LogicalActive :=
+            Query.FieldByName('LOGICAL_ACTIVE').AsInteger <> 0;
+         Result.LogicalFrequency := LogicalFrequencyFromText(
+            Query.FieldByName('LOGICAL_FREQUENCY').AsString);
+         Result.LogicalWeekday :=
+            Query.FieldByName('LOGICAL_WEEKDAY').AsInteger;
+         Result.LogicalDayOfMonth :=
+            Query.FieldByName('LOGICAL_DAY_OF_MONTH').AsInteger;
+         Result.LogicalTime :=
+            Query.FieldByName('LOGICAL_TIME').AsString;
+         Result.LogicalDestination :=
+            Query.FieldByName('LOGICAL_DESTINATION_PATH').AsString;
+         Result.LogicalRetention :=
+            Query.FieldByName('LOGICAL_RETENTION_COPIES').AsInteger;
          if not ParseStoredDateTime(
             Query.FieldByName('UPDATED_AT').AsString, Result.UpdatedAt) then begin
             Result.UpdatedAt := 0;
@@ -716,8 +886,46 @@ begin
       Query.SQL.Text :=
          'SELECT RUN_ID, BACKUP_LEVEL, DESTINATION_PATH, BACKUP_FILE_PATH ' +
          'FROM   BACKUP_RUNS ' +
-         'WHERE  DB_ID = :prmDB_ID AND BACKUP_LEVEL = 0 AND OUTCOME = ' +
+         'WHERE  DB_ID = :prmDB_ID AND BACKUP_METHOD = ' + #39'nbackup'#39 +
+         ' AND BACKUP_LEVEL = 0 AND OUTCOME = ' +
          #39'success'#39 + ' AND RETIRED_AT IS NULL ' +
+         'ORDER BY RUN_ID DESC ' +
+         'LIMIT 1';
+      Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+      Query.Open;
+      if not Query.Eof then begin
+         ARun.RunId := Query.FieldByName('RUN_ID').AsInteger;
+         ARun.BackupLevel := Query.FieldByName('BACKUP_LEVEL').AsInteger;
+         ARun.DestinationPath :=
+            Query.FieldByName('DESTINATION_PATH').AsString;
+         ARun.BackupFilePath :=
+            Query.FieldByName('BACKUP_FILE_PATH').AsString;
+         Result := True;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
+function TConfigurationDatabase.GetLatestSuccessfulLogicalBackup(
+   ADatabaseId: Integer; out ARun: TBackupRunReference): Boolean;
+var
+   Query : TFDQuery;
+begin
+   Result := False;
+   ARun.RunId := 0;
+   ARun.BackupLevel := 0;
+   ARun.DestinationPath := '';
+   ARun.BackupFilePath := '';
+
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT RUN_ID, BACKUP_LEVEL, DESTINATION_PATH, BACKUP_FILE_PATH ' +
+         'FROM   BACKUP_RUNS ' +
+         'WHERE  DB_ID = :prmDB_ID AND BACKUP_METHOD = ' + #39'gbak'#39 +
+         ' AND OUTCOME = ' + #39'success'#39 + ' AND RETIRED_AT IS NULL ' +
          'ORDER BY RUN_ID DESC ' +
          'LIMIT 1';
       Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
@@ -836,8 +1044,9 @@ begin
          RetiredFilter := '   AND RETIRED_AT IS NULL ';
       end;
       Query.SQL.Text :=
-         'SELECT RUN_ID, BACKUP_LEVEL, CHAIN_BASE_RUN_ID, DESTINATION_PATH, ' +
-         '       BACKUP_FILE_PATH, STARTED_AT, FINISHED_AT, RETIRED_AT ' +
+         'SELECT RUN_ID, BACKUP_METHOD, BACKUP_LEVEL, CHAIN_BASE_RUN_ID, ' +
+         '       DESTINATION_PATH, BACKUP_FILE_PATH, STARTED_AT, FINISHED_AT, ' +
+         '       RETIRED_AT, SOURCE_SIZE, OUTPUT_SIZE ' +
          'FROM   BACKUP_RUNS ' +
          'WHERE  DB_ID = :prmDB_ID AND OUTCOME = ' + #39'success'#39 +
          RetiredFilter +
@@ -848,6 +1057,8 @@ begin
          Index := Length(Result);
          SetLength(Result, Index + 1);
          Result[Index].RunId := Query.FieldByName('RUN_ID').AsInteger;
+         Result[Index].BackupMethod := BackupMethodFromText(
+            Query.FieldByName('BACKUP_METHOD').AsString);
          Result[Index].BackupLevel :=
             Query.FieldByName('BACKUP_LEVEL').AsInteger;
          if Query.FieldByName('CHAIN_BASE_RUN_ID').IsNull then begin
@@ -884,6 +1095,10 @@ begin
          else begin
             Result[Index].RetiredAt := 0;
          end;
+         Result[Index].SourceSize :=
+            Query.FieldByName('SOURCE_SIZE').AsLargeInt;
+         Result[Index].OutputSize :=
+            Query.FieldByName('OUTPUT_SIZE').AsLargeInt;
          Query.Next;
       end;
    finally
@@ -948,12 +1163,19 @@ begin
          '   DB_ID, IS_ACTIVE, NBACKUP_INCREMENTAL_ENABLED,             ' +
          '   DESTINATION_PATH, NBACKUP_FULL_WEEKDAY, NBACKUP_FULL_TIME, ' +
          '   NBACKUP_INCREMENTAL_TIME, NBACKUP_RETENTION_CHAINS,        ' +
+         '   LOGICAL_ACTIVE, LOGICAL_FREQUENCY, LOGICAL_WEEKDAY,       ' +
+         '   LOGICAL_DAY_OF_MONTH, LOGICAL_TIME,                       ' +
+         '   LOGICAL_DESTINATION_PATH, LOGICAL_RETENTION_COPIES,       ' +
          '   UPDATED_AT)                                                ' +
          'VALUES (                                                      ' +
          '   :prmDB_ID, :prmIS_ACTIVE, :prmNBACKUP_INCREMENTAL_ENABLED, ' +
          '   :prmDESTINATION_PATH, :prmNBACKUP_FULL_WEEKDAY,            ' +
          '   :prmNBACKUP_FULL_TIME, :prmNBACKUP_INCREMENTAL_TIME,       ' +
-         '   :prmNBACKUP_RETENTION_CHAINS, :prmUPDATED_AT)              ' +
+         '   :prmNBACKUP_RETENTION_CHAINS, :prmLOGICAL_ACTIVE,          ' +
+         '   :prmLOGICAL_FREQUENCY, :prmLOGICAL_WEEKDAY,                ' +
+         '   :prmLOGICAL_DAY_OF_MONTH, :prmLOGICAL_TIME,                ' +
+         '   :prmLOGICAL_DESTINATION_PATH, :prmLOGICAL_RETENTION_COPIES, ' +
+         '   :prmUPDATED_AT)                                            ' +
          'ON CONFLICT(DB_ID) DO UPDATE SET                              ' +
          '   IS_ACTIVE = excluded.IS_ACTIVE,                            ' +
          '   NBACKUP_INCREMENTAL_ENABLED = excluded.NBACKUP_INCREMENTAL_ENABLED, ' +
@@ -962,6 +1184,13 @@ begin
          '   NBACKUP_FULL_TIME = excluded.NBACKUP_FULL_TIME,            ' +
          '   NBACKUP_INCREMENTAL_TIME = excluded.NBACKUP_INCREMENTAL_TIME, ' +
          '   NBACKUP_RETENTION_CHAINS = excluded.NBACKUP_RETENTION_CHAINS, ' +
+         '   LOGICAL_ACTIVE = excluded.LOGICAL_ACTIVE,                  ' +
+         '   LOGICAL_FREQUENCY = excluded.LOGICAL_FREQUENCY,            ' +
+         '   LOGICAL_WEEKDAY = excluded.LOGICAL_WEEKDAY,                ' +
+         '   LOGICAL_DAY_OF_MONTH = excluded.LOGICAL_DAY_OF_MONTH,      ' +
+         '   LOGICAL_TIME = excluded.LOGICAL_TIME,                      ' +
+         '   LOGICAL_DESTINATION_PATH = excluded.LOGICAL_DESTINATION_PATH, ' +
+         '   LOGICAL_RETENTION_COPIES = excluded.LOGICAL_RETENTION_COPIES, ' +
          '   UPDATED_AT = excluded.UPDATED_AT';
       Query.ParamByName('prmDB_ID'                      ).AsInteger := ASchedule.DatabaseId;
       Query.ParamByName('prmIS_ACTIVE'                  ).AsInteger := Ord(ASchedule.Active);
@@ -971,6 +1200,16 @@ begin
       Query.ParamByName('prmNBACKUP_FULL_TIME'          ).AsString  := ASchedule.FullBackupTime;
       Query.ParamByName('prmNBACKUP_INCREMENTAL_TIME'   ).AsString  := ASchedule.IncrementalTime;
       Query.ParamByName('prmNBACKUP_RETENTION_CHAINS'   ).AsInteger := ASchedule.RetentionChains;
+      Query.ParamByName('prmLOGICAL_ACTIVE'             ).AsInteger := Ord(ASchedule.LogicalActive);
+      Query.ParamByName('prmLOGICAL_FREQUENCY'          ).AsString  :=
+         LogicalFrequencyToText(ASchedule.LogicalFrequency);
+      Query.ParamByName('prmLOGICAL_WEEKDAY'            ).AsInteger := ASchedule.LogicalWeekday;
+      Query.ParamByName('prmLOGICAL_DAY_OF_MONTH'      ).AsInteger := ASchedule.LogicalDayOfMonth;
+      Query.ParamByName('prmLOGICAL_TIME'               ).AsString  := ASchedule.LogicalTime;
+      Query.ParamByName('prmLOGICAL_DESTINATION_PATH'   ).AsString  :=
+         ASchedule.LogicalDestination;
+      Query.ParamByName('prmLOGICAL_RETENTION_COPIES'   ).AsInteger :=
+         ASchedule.LogicalRetention;
       Query.ParamByName('prmUPDATED_AT'                 ).AsString  := FormatDateTime(CLocalDateTimeFormat, Now);
       Query.ExecSQL;
    finally

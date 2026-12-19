@@ -9,6 +9,7 @@ uses
 type
   TBackupSchedulerJob = record
     DatabaseId : Integer;
+    Method     : TBackupMethod;
     Level      : Integer;
     ScheduledAt: TDateTime;
   end;
@@ -20,17 +21,20 @@ type
     FLastCheckedAt        : TDateTime;
     FPendingJobs          : TList<TBackupSchedulerJob>;
     FRunning              : Boolean;
-    procedure AddPendingJob(ADatabaseId, ALevel: Integer;
+    procedure AddPendingJob(ADatabaseId: Integer; AMethod: TBackupMethod;
+      ALevel: Integer;
       AScheduledAt: TDateTime);
     procedure LogMissedOccurrence(ADatabaseId: Integer;
-      const ADatabaseName: string; ALevel: Integer;
+      const ADatabaseName: string; AMethod: TBackupMethod; ALevel: Integer;
       AScheduledAt: TDateTime);
     procedure LogMissedOccurrences(const ADatabaseReference: TDatabaseReference;
       const ASchedule: TBackupSchedule; AFrom, ATo: TDateTime);
     procedure LogScheduledSkip(ADatabaseId: Integer;
-      const ADatabaseName: string; ALevel: Integer;
+      const ADatabaseName: string; AMethod: TBackupMethod; ALevel: Integer;
       const AReason: string; ASeverity: string = CActivitySeverityWarning);
     function TryStartJob(const AJob: TBackupSchedulerJob): Boolean;
+    function TryStartLogicalJob(const AJob: TBackupSchedulerJob;
+      const ADatabaseReference: TDatabaseReference): Boolean;
   public
     procedure Check(ANow: TDateTime);
     constructor Create(AConfigurationDatabase: TConfigurationDatabase);
@@ -46,8 +50,10 @@ implementation
 uses
    BackupRetention,
    BackupRuntime,
+   ExternalTool,
    FirebirdCredentials,
    FirebirdServerDetection,
+   GbakExecutor,
    NBackupExecutor,
    System.Classes,
    System.DateUtils,
@@ -57,9 +63,12 @@ uses
 const
    CSchedulerGraceMinutes = 5;
 
-function OperationName(ALevel: Integer): string;
+function OperationName(AMethod: TBackupMethod; ALevel: Integer): string;
 begin
-   if ALevel = 0 then begin
+   if AMethod = bmGbak then begin
+      Result := 'l'#243'gica';
+   end
+   else if ALevel = 0 then begin
       Result := 'completa';
    end
    else begin
@@ -141,17 +150,25 @@ end;
 
 procedure CollectOccurrences(const ASchedule: TBackupSchedule;
    AFrom, ATo: TDateTime; out AFullOccurrences,
-   AIncrementalOccurrences: TArray<TDateTime>);
+   AIncrementalOccurrences, ALogicalOccurrences: TArray<TDateTime>);
 var
    DateCursor     : TDateTime;
+   DayValue       : Integer;
    EndDate        : TDateTime;
+   EndMonth       : Integer;
+   EndYear        : Integer;
    FullTime       : TTime;
    IncrementalTime: TTime;
+   LogicalTime    : TTime;
+   MaxDay         : Integer;
+   MonthCursor    : Integer;
    Occurrence     : TDateTime;
    StartDate      : TDateTime;
+   YearCursor     : Integer;
 begin
    SetLength(AFullOccurrences, 0);
    SetLength(AIncrementalOccurrences, 0);
+   SetLength(ALogicalOccurrences, 0);
    if ATo <= AFrom then begin
       Exit;
    end;
@@ -159,26 +176,74 @@ begin
    EndDate := DateOf(ATo);
    FullTime := 0;
    IncrementalTime := 0;
+   LogicalTime := 0;
    ParseScheduleTime(ASchedule.FullBackupTime, FullTime);
    ParseScheduleTime(ASchedule.IncrementalTime, IncrementalTime);
+   ParseScheduleTime(ASchedule.LogicalTime, LogicalTime);
 
-   DateCursor := StartDate;
-   while DateCursor <= EndDate do begin
-      if (ASchedule.FullBackupWeekday >= 1) and
-         (ASchedule.FullBackupWeekday <= 7) and
-         (IsoWeekday(DateCursor) = ASchedule.FullBackupWeekday) then begin
-         Occurrence := DateCursor + FullTime;
-         if (Occurrence > AFrom) and (Occurrence <= ATo) then begin
-            AppendDateTime(AFullOccurrences, Occurrence);
+   if ASchedule.Active then begin
+      DateCursor := StartDate;
+      while DateCursor <= EndDate do begin
+         if (ASchedule.FullBackupWeekday >= 1) and
+            (ASchedule.FullBackupWeekday <= 7) and
+            (IsoWeekday(DateCursor) = ASchedule.FullBackupWeekday) then begin
+            Occurrence := DateCursor + FullTime;
+            if (Occurrence > AFrom) and (Occurrence <= ATo) then begin
+               AppendDateTime(AFullOccurrences, Occurrence);
+            end;
+         end;
+         if ASchedule.IncrementalEnabled then begin
+            Occurrence := DateCursor + IncrementalTime;
+            if (Occurrence > AFrom) and (Occurrence <= ATo) then begin
+               AppendDateTime(AIncrementalOccurrences, Occurrence);
+            end;
+         end;
+         DateCursor := DateCursor + 1;
+      end;
+   end;
+
+   if ASchedule.LogicalActive then begin
+      if ASchedule.LogicalFrequency = lsfMonthly then begin
+         YearCursor := YearOf(AFrom);
+         MonthCursor := MonthOf(AFrom);
+         EndYear := YearOf(ATo);
+         EndMonth := MonthOf(ATo);
+         while (YearCursor < EndYear) or
+            ((YearCursor = EndYear) and (MonthCursor <= EndMonth)) do begin
+            MaxDay := DaysInMonth(EncodeDate(YearCursor, MonthCursor, 1));
+            DayValue := ASchedule.LogicalDayOfMonth;
+            if DayValue < 1 then begin
+               DayValue := 1;
+            end;
+            if DayValue > MaxDay then begin
+               DayValue := MaxDay;
+            end;
+            Occurrence := EncodeDate(YearCursor, MonthCursor, DayValue) +
+               LogicalTime;
+            if (Occurrence > AFrom) and (Occurrence <= ATo) then begin
+               AppendDateTime(ALogicalOccurrences, Occurrence);
+            end;
+            Inc(MonthCursor);
+            if MonthCursor > 12 then begin
+               MonthCursor := 1;
+               Inc(YearCursor);
+            end;
+         end;
+      end
+      else begin
+         DateCursor := StartDate;
+         while DateCursor <= EndDate do begin
+            if (ASchedule.LogicalWeekday >= 1) and
+               (ASchedule.LogicalWeekday <= 7) and
+               (IsoWeekday(DateCursor) = ASchedule.LogicalWeekday) then begin
+               Occurrence := DateCursor + LogicalTime;
+               if (Occurrence > AFrom) and (Occurrence <= ATo) then begin
+                  AppendDateTime(ALogicalOccurrences, Occurrence);
+               end;
+            end;
+            DateCursor := DateCursor + 1;
          end;
       end;
-      if ASchedule.IncrementalEnabled then begin
-         Occurrence := DateCursor + IncrementalTime;
-         if (Occurrence > AFrom) and (Occurrence <= ATo) then begin
-            AppendDateTime(AIncrementalOccurrences, Occurrence);
-         end;
-      end;
-      DateCursor := DateCursor + 1;
    end;
 end;
 
@@ -196,14 +261,15 @@ begin
    inherited Destroy;
 end;
 
-procedure TBackupScheduler.AddPendingJob(ADatabaseId, ALevel: Integer;
-   AScheduledAt: TDateTime);
+procedure TBackupScheduler.AddPendingJob(ADatabaseId: Integer;
+   AMethod: TBackupMethod; ALevel: Integer; AScheduledAt: TDateTime);
 var
    Index : Integer;
    Job   : TBackupSchedulerJob;
 begin
    for Index := 0 to FPendingJobs.Count - 1 do begin
       if (FPendingJobs[Index].DatabaseId = ADatabaseId) and
+         (FPendingJobs[Index].Method = AMethod) and
          (FPendingJobs[Index].Level = ALevel) and
          (FPendingJobs[Index].ScheduledAt = AScheduledAt) then begin
          Exit;
@@ -211,15 +277,18 @@ begin
    end;
 
    Job.DatabaseId := ADatabaseId;
+   Job.Method := AMethod;
    Job.Level := ALevel;
    Job.ScheduledAt := AScheduledAt;
    Index := 0;
    while Index < FPendingJobs.Count do begin
       if (Job.ScheduledAt < FPendingJobs[Index].ScheduledAt) or
          ((Job.ScheduledAt = FPendingJobs[Index].ScheduledAt) and
-          ((Job.Level < FPendingJobs[Index].Level) or
-           ((Job.Level = FPendingJobs[Index].Level) and
-            (Job.DatabaseId < FPendingJobs[Index].DatabaseId)))) then begin
+          ((Ord(Job.Method) < Ord(FPendingJobs[Index].Method)) or
+           ((Job.Method = FPendingJobs[Index].Method) and
+            ((Job.Level < FPendingJobs[Index].Level) or
+             ((Job.Level = FPendingJobs[Index].Level) and
+              (Job.DatabaseId < FPendingJobs[Index].DatabaseId)))))) then begin
          Break;
       end;
       Inc(Index);
@@ -228,11 +297,15 @@ begin
 end;
 
 procedure TBackupScheduler.LogMissedOccurrence(ADatabaseId: Integer;
-   const ADatabaseName: string; ALevel: Integer; AScheduledAt: TDateTime);
+   const ADatabaseName: string; AMethod: TBackupMethod; ALevel: Integer;
+   AScheduledAt: TDateTime);
 var
    MessageText : string;
 begin
-   if ALevel = 0 then begin
+   if AMethod = bmGbak then begin
+      MessageText := 'Copia l'#243'gica programada perdida: ';
+   end
+   else if ALevel = 0 then begin
       MessageText := 'Copia completa programada perdida: ';
    end
    else begin
@@ -251,12 +324,14 @@ var
    FullOccurrences        : TArray<TDateTime>;
    IncrementalOccurrences : TArray<TDateTime>;
    Index                  : Integer;
+   LogicalOccurrences     : TArray<TDateTime>;
 begin
    CollectOccurrences(ASchedule, AFrom, ATo, FullOccurrences,
-      IncrementalOccurrences);
+      IncrementalOccurrences, LogicalOccurrences);
    for Index := Low(FullOccurrences) to High(FullOccurrences) do begin
       LogMissedOccurrence(ADatabaseReference.DatabaseId,
-         ADatabaseReference.DisplayName, 0, FullOccurrences[Index]);
+         ADatabaseReference.DisplayName, bmNBackup, 0,
+         FullOccurrences[Index]);
    end;
    for Index := Low(IncrementalOccurrences) to
       High(IncrementalOccurrences) do begin
@@ -264,17 +339,23 @@ begin
          Continue;
       end;
       LogMissedOccurrence(ADatabaseReference.DatabaseId,
-         ADatabaseReference.DisplayName, 1, IncrementalOccurrences[Index]);
+         ADatabaseReference.DisplayName, bmNBackup, 1,
+         IncrementalOccurrences[Index]);
+   end;
+   for Index := Low(LogicalOccurrences) to High(LogicalOccurrences) do begin
+      LogMissedOccurrence(ADatabaseReference.DatabaseId,
+         ADatabaseReference.DisplayName, bmGbak, 0,
+         LogicalOccurrences[Index]);
    end;
 end;
 
 procedure TBackupScheduler.LogScheduledSkip(ADatabaseId: Integer;
-   const ADatabaseName: string; ALevel: Integer; const AReason: string;
-   ASeverity: string);
+   const ADatabaseName: string; AMethod: TBackupMethod; ALevel: Integer;
+   const AReason: string; ASeverity: string);
 begin
    FConfigurationDatabase.AddActivityLog(ADatabaseId, ADatabaseName,
       ASeverity, 'schedule',
-      'No se pudo ejecutar la copia ' + OperationName(ALevel) +
+      'No se pudo ejecutar la copia ' + OperationName(AMethod, ALevel) +
       ' programada: ' + AReason, '', 0);
 end;
 
@@ -299,7 +380,7 @@ begin
       for DatabaseRef in DatabaseRefs do begin
          Schedule := FConfigurationDatabase.GetBackupSchedule(
             DatabaseRef.DatabaseId);
-         if not Schedule.Active then begin
+         if (not Schedule.Active) and (not Schedule.LogicalActive) then begin
             Continue;
          end;
          FromTime := LastChecked;
@@ -324,6 +405,7 @@ var
    FromTime        : TDateTime;
    Index           : Integer;
    IncrementalOcc  : TArray<TDateTime>;
+   LogicalOcc      : TArray<TDateTime>;
    Occurrence      : TDateTime;
    Schedule        : TBackupSchedule;
    GracePeriod     : TDateTime;
@@ -339,7 +421,7 @@ begin
    for DatabaseRef in DatabaseRefs do begin
       Schedule := FConfigurationDatabase.GetBackupSchedule(
          DatabaseRef.DatabaseId);
-      if not Schedule.Active then begin
+      if (not Schedule.Active) and (not Schedule.LogicalActive) then begin
          Continue;
       end;
       FromTime := FLastCheckedAt;
@@ -350,16 +432,16 @@ begin
          Continue;
       end;
       CollectOccurrences(Schedule, FromTime, ANow, FullOccurrences,
-         IncrementalOcc);
+         IncrementalOcc, LogicalOcc);
 
       for Index := Low(FullOccurrences) to High(FullOccurrences) do begin
          Occurrence := FullOccurrences[Index];
          if (ANow - Occurrence) > GracePeriod then begin
             LogMissedOccurrence(DatabaseRef.DatabaseId,
-               DatabaseRef.DisplayName, 0, Occurrence);
+               DatabaseRef.DisplayName, bmNBackup, 0, Occurrence);
          end
          else begin
-            AddPendingJob(DatabaseRef.DatabaseId, 0, Occurrence);
+            AddPendingJob(DatabaseRef.DatabaseId, bmNBackup, 0, Occurrence);
          end;
       end;
       for Index := Low(IncrementalOcc) to High(IncrementalOcc) do begin
@@ -369,10 +451,20 @@ begin
          end;
          if (ANow - Occurrence) > GracePeriod then begin
             LogMissedOccurrence(DatabaseRef.DatabaseId,
-               DatabaseRef.DisplayName, 1, Occurrence);
+               DatabaseRef.DisplayName, bmNBackup, 1, Occurrence);
          end
          else begin
-            AddPendingJob(DatabaseRef.DatabaseId, 1, Occurrence);
+            AddPendingJob(DatabaseRef.DatabaseId, bmNBackup, 1, Occurrence);
+         end;
+      end;
+      for Index := Low(LogicalOcc) to High(LogicalOcc) do begin
+         Occurrence := LogicalOcc[Index];
+         if (ANow - Occurrence) > GracePeriod then begin
+            LogMissedOccurrence(DatabaseRef.DatabaseId,
+               DatabaseRef.DisplayName, bmGbak, 0, Occurrence);
+         end
+         else begin
+            AddPendingJob(DatabaseRef.DatabaseId, bmGbak, 0, Occurrence);
          end;
       end;
    end;
@@ -420,6 +512,10 @@ begin
       Exit;
    end;
    Schedule := FConfigurationDatabase.GetBackupSchedule(AJob.DatabaseId);
+   if AJob.Method = bmGbak then begin
+      Result := TryStartLogicalJob(AJob, DatabaseReference);
+      Exit;
+   end;
    if not Schedule.Active then begin
       Exit;
    end;
@@ -427,7 +523,7 @@ begin
    Destination := NormalizeDirectory(Schedule.DestinationPath);
    if (Destination = '') or (not TDirectory.Exists(Destination)) then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         AJob.Level, 'el directorio de destino no es v'#225'lido.',
+         bmNBackup, AJob.Level, 'el directorio de destino no es v'#225'lido.',
          CActivitySeverityError);
       Exit;
    end;
@@ -435,13 +531,14 @@ begin
    EnvironmentStatus := DetectFirebirdEnvironment;
    if EnvironmentStatus.ServerState <> fssRunning then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         AJob.Level, 'el servidor Firebird no est'#225' en ejecuci'#243'n.');
+         bmNBackup, AJob.Level,
+         'el servidor Firebird no est'#225' en ejecuci'#243'n.');
       Exit;
    end;
    if (not EnvironmentStatus.NbackupInstalled) or
       (EnvironmentStatus.NbackupPath = '') then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         AJob.Level, 'no se encontr'#243' nbackup.exe.');
+         bmNBackup, AJob.Level, 'no se encontr'#243' nbackup.exe.');
       Exit;
    end;
 
@@ -449,17 +546,17 @@ begin
       CredentialError) then begin
       if CredentialError <> '' then begin
          LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-            AJob.Level, CredentialError);
+            bmNBackup, AJob.Level, CredentialError);
       end
       else begin
          LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-            AJob.Level, 'no hay credenciales guardadas.');
+            bmNBackup, AJob.Level, 'no hay credenciales guardadas.');
       end;
       Exit;
    end;
    if not ValidateFirebirdCredential(Credential, CredentialError) then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         AJob.Level, CredentialError);
+         bmNBackup, AJob.Level, CredentialError);
       Exit;
    end;
 
@@ -471,7 +568,8 @@ begin
          (not SameText(NormalizeDirectory(BaseRun.DestinationPath),
             Destination)) then begin
          LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-            AJob.Level, 'no hay una copia completa previa v'#225'lida.');
+            bmNBackup, AJob.Level,
+            'no hay una copia completa previa v'#225'lida.');
          Exit;
       end;
       BaseRunId := BaseRun.RunId;
@@ -480,7 +578,7 @@ begin
    if (not GetLocalFileSize(DatabaseReference.DatabasePath, SourceSize)) or
       (SourceSize <= 0) then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         AJob.Level,
+         bmNBackup, AJob.Level,
          'no se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.',
          CActivitySeverityError);
       Exit;
@@ -488,7 +586,7 @@ begin
    DestinationError := CheckDestinationReady(Destination, SourceSize);
    if DestinationError <> '' then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         AJob.Level, DestinationError, CActivitySeverityError);
+         bmNBackup, AJob.Level, DestinationError, CActivitySeverityError);
       Exit;
    end;
 
@@ -502,7 +600,7 @@ begin
    Request.Password := Credential.Password;
    Request.PasswordFile := Credential.PasswordFile;
 
-   if not TryBeginBackup(AJob.DatabaseId, AJob.Level,
+   if not TryBeginBackup(AJob.DatabaseId, bmNBackup, AJob.Level,
       DatabaseReference.DisplayName, DatabaseReference.DatabasePath) then begin
       Exit;
    end;
@@ -554,19 +652,19 @@ begin
                         JobLevel, BaseRunId, JobDestination,
                         BackupResult.BackupFilePath, BackupResult.StartedAt,
                         BackupResult.FinishedAt, BackupResult.ExitCode,
-                        Outcome, Diagnostics);
+                        Outcome, Diagnostics, bmNBackup);
 
                      if BackupResult.Success then begin
                         FConfigurationDatabase.AddActivityLog(JobDatabaseId,
                            JobDatabaseName, CActivitySeveritySuccess, 'backup',
-                           'Copia ' + OperationName(JobLevel) +
+                           'Copia ' + OperationName(bmNBackup, JobLevel) +
                            ' programada realizada correctamente.',
                            BackupResult.BackupFilePath, 0);
                      end
                      else begin
                         FConfigurationDatabase.AddActivityLog(JobDatabaseId,
                            JobDatabaseName, CActivitySeverityError, 'backup',
-                           'La copia ' + OperationName(JobLevel) +
+                           'La copia ' + OperationName(bmNBackup, JobLevel) +
                            ' programada ha fallado.', Diagnostics, 0);
                      end;
 
@@ -595,7 +693,190 @@ begin
       on E: Exception do begin
          FRunning := False;
          EndBackup(JobDatabaseId);
-         LogScheduledSkip(JobDatabaseId, JobDatabaseName, JobLevel,
+         LogScheduledSkip(JobDatabaseId, JobDatabaseName, bmNBackup, JobLevel,
+            'no se pudo iniciar el proceso: ' + E.Message);
+      end;
+   end;
+end;
+
+function TBackupScheduler.TryStartLogicalJob(const AJob: TBackupSchedulerJob;
+   const ADatabaseReference: TDatabaseReference): Boolean;
+var
+   Credential        : TFirebirdCredential;
+   CredentialError   : string;
+   Destination       : string;
+   DestinationError  : string;
+   EnvironmentStatus : TFirebirdEnvironmentStatus;
+   GbakPath          : string;
+   JobDatabaseId     : Integer;
+   JobDatabaseName   : string;
+   JobDestination    : string;
+   JobRequest        : TGbakBackupRequest;
+   Schedule          : TBackupSchedule;
+   SourceSize        : Int64;
+   Thread            : TThread;
+begin
+   Result := False;
+   Schedule := FConfigurationDatabase.GetBackupSchedule(AJob.DatabaseId);
+   if not Schedule.LogicalActive then begin
+      Exit;
+   end;
+
+   Destination := NormalizeDirectory(Schedule.LogicalDestination);
+   if (Destination = '') or (not TDirectory.Exists(Destination)) then begin
+      LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+         bmGbak, 0, 'el directorio de destino no es v'#225'lido.',
+         CActivitySeverityError);
+      Exit;
+   end;
+
+   EnvironmentStatus := DetectFirebirdEnvironment;
+   if EnvironmentStatus.ServerState <> fssRunning then begin
+      LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+         bmGbak, 0, 'el servidor Firebird no est'#225' en ejecuci'#243'n.');
+      Exit;
+   end;
+   if (not EnvironmentStatus.GbakInstalled) or
+      (EnvironmentStatus.GbakPath = '') then begin
+      LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+         bmGbak, 0, 'no se encontr'#243' gbak.exe.');
+      Exit;
+   end;
+
+   if not LoadFirebirdCredential(AJob.DatabaseId, Credential,
+      CredentialError) then begin
+      if CredentialError <> '' then begin
+         LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+            bmGbak, 0, CredentialError);
+      end
+      else begin
+         LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+            bmGbak, 0, 'no hay credenciales guardadas.');
+      end;
+      Exit;
+   end;
+   if not ValidateFirebirdCredential(Credential, CredentialError) then begin
+      LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+         bmGbak, 0, CredentialError);
+      Exit;
+   end;
+
+   if (not GetLocalFileSize(ADatabaseReference.DatabasePath, SourceSize)) or
+      (SourceSize <= 0) then begin
+      LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+         bmGbak, 0,
+         'no se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.',
+         CActivitySeverityError);
+      Exit;
+   end;
+   DestinationError := CheckDestinationReady(Destination, SourceSize);
+   if DestinationError <> '' then begin
+      LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+         bmGbak, 0, DestinationError, CActivitySeverityError);
+      Exit;
+   end;
+
+   JobRequest := Default(TGbakBackupRequest);
+   JobRequest.DatabaseId := AJob.DatabaseId;
+   JobRequest.DatabaseName := ADatabaseReference.DisplayName;
+   JobRequest.DatabasePath := ADatabaseReference.DatabasePath;
+   JobRequest.DestinationPath := Destination;
+   JobRequest.AuthType := Credential.AuthType;
+   JobRequest.UserName := Credential.UserName;
+   JobRequest.Password := Credential.Password;
+   JobRequest.PasswordFile := Credential.PasswordFile;
+
+   if not TryBeginBackup(AJob.DatabaseId, bmGbak, 0,
+      ADatabaseReference.DisplayName, ADatabaseReference.DatabasePath) then begin
+      Exit;
+   end;
+
+   FRunning := True;
+   GbakPath := EnvironmentStatus.GbakPath;
+   JobDatabaseId := AJob.DatabaseId;
+   JobDatabaseName := ADatabaseReference.DisplayName;
+   JobDestination := Destination;
+
+   try
+      Thread := TThread.CreateAnonymousThread(
+         procedure
+         var
+            BackupResult : TGbakBackupResult;
+            Callback     : TThreadProcedure;
+            CleanupResult: TRetentionCleanupResult;
+            Current      : TBackupSchedule;
+            Diagnostics  : string;
+            Outcome      : string;
+         begin
+            try
+               BackupResult := RunGbakBackup(GbakPath, JobRequest);
+            except
+               on E: Exception do begin
+                  BackupResult := Default(TGbakBackupResult);
+                  BackupResult.ExitCode := -1;
+                  BackupResult.StartedAt := Now;
+                  BackupResult.FinishedAt := BackupResult.StartedAt;
+                  BackupResult.ErrorMessage := E.Message;
+               end;
+            end;
+
+            Callback :=
+               procedure
+               begin
+                  FRunning := False;
+                  try
+                     if BackupResult.Success then begin
+                        Outcome := 'success';
+                     end
+                     else begin
+                        Outcome := 'failed';
+                     end;
+                     Diagnostics := BuildGbakBackupDiagnostics(BackupResult);
+                     FConfigurationDatabase.AddBackupRun(JobDatabaseId,
+                        0, 0, JobDestination, BackupResult.BackupFilePath,
+                        BackupResult.StartedAt, BackupResult.FinishedAt,
+                        BackupResult.ExitCode, Outcome, Diagnostics, bmGbak,
+                        BackupResult.SourceSize, BackupResult.OutputSize);
+
+                     if BackupResult.Success then begin
+                        FConfigurationDatabase.AddActivityLog(JobDatabaseId,
+                           JobDatabaseName, CActivitySeveritySuccess,
+                           'logical',
+                           'Copia l'#243'gica programada realizada correctamente.',
+                           BackupResult.BackupFilePath, 0);
+                        Current := FConfigurationDatabase.GetBackupSchedule(
+                           JobDatabaseId);
+                        CleanupResult := PerformLogicalRetentionCleanup(
+                           FConfigurationDatabase, JobDatabaseId,
+                           JobDestination, Current.LogicalRetention, False);
+                        LogRetentionCleanup(FConfigurationDatabase,
+                           JobDatabaseId, JobDatabaseName, CleanupResult,
+                           bmGbak);
+                        PruneRetiredLogicalHistory(FConfigurationDatabase,
+                           JobDatabaseId, Current.LogicalRetention);
+                     end
+                     else begin
+                        FConfigurationDatabase.AddActivityLog(JobDatabaseId,
+                           JobDatabaseName, CActivitySeverityError,
+                           'logical',
+                           'La copia l'#243'gica programada ha fallado.',
+                           Diagnostics, 0);
+                     end;
+                  finally
+                     EndBackup(JobDatabaseId);
+                  end;
+
+                  StartPending;
+               end;
+            TThread.Queue(nil, Callback);
+         end);
+      Thread.Start;
+      Result := True;
+   except
+      on E: Exception do begin
+         FRunning := False;
+         EndBackup(JobDatabaseId);
+         LogScheduledSkip(JobDatabaseId, JobDatabaseName, bmGbak, 0,
             'no se pudo iniciar el proceso: ' + E.Message);
       end;
    end;

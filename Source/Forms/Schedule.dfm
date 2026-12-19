@@ -48,7 +48,7 @@ object ScheduleForm: TScheduleForm
     Top = 62
     Width = 200
     Height = 21
-    Caption = 'Agenda activa'
+    Caption = 'Agenda f'#237'sica activa'
     TabOrder = 0
   end
   object CredentialsStatusLabel: TLabel
@@ -83,7 +83,7 @@ object ScheduleForm: TScheduleForm
     Height = 16
     AutoSize = False
     Caption = 
-      'Si la agenda est'#225' desactivada no se ejecutar'#225'n copias programadas.'
+      'Si la agenda f'#237'sica est'#225' desactivada no se ejecutar'#225'n copias programadas con nbackup.'
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clGrayText

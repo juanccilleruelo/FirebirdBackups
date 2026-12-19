@@ -27,15 +27,23 @@ type
 function PerformRetentionCleanup(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId: Integer; const ADestinationPath: string;
    ARetentionChains: Integer; ADryRun: Boolean): TRetentionCleanupResult;
+function PerformLogicalRetentionCleanup(
+   AConfigurationDatabase: TConfigurationDatabase; ADatabaseId: Integer;
+   const ADestinationPath: string; ARetentionCopies: Integer;
+   ADryRun: Boolean): TRetentionCleanupResult;
 function PerformBackupDeletion(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId, ARunId: Integer; ADeleteIncrementals: Boolean): TBackupDeletionResult;
 function PruneAllRetiredBackupHistory(
    AConfigurationDatabase: TConfigurationDatabase): Integer;
 function PruneRetiredBackupHistory(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId, ARetentionChains: Integer): Integer;
+function PruneRetiredLogicalHistory(
+   AConfigurationDatabase: TConfigurationDatabase;
+   ADatabaseId, ARetentionCopies: Integer): Integer;
 procedure LogRetentionCleanup(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId: Integer; const ADatabaseName: string;
-   const ACleanupResult: TRetentionCleanupResult);
+   const ACleanupResult: TRetentionCleanupResult;
+   AMethod: TBackupMethod = bmNBackup);
 
 implementation
 
@@ -109,7 +117,8 @@ begin
    end;
 end;
 
-function IsSafeBackupFile(const AFilePath, AExpectedDirectory: string): Boolean;
+function IsSafeBackupFile(const AFilePath, AExpectedDirectory: string;
+   AMethod: TBackupMethod): Boolean;
 var
    FileDirectory : string;
 begin
@@ -117,7 +126,12 @@ begin
    if Trim(AFilePath) = '' then begin
       Exit;
    end;
-   if not SameText(TPath.GetExtension(AFilePath), '.nbk') then begin
+   if AMethod = bmGbak then begin
+      if not SameText(TPath.GetExtension(AFilePath), '.fbk') then begin
+         Exit;
+      end;
+   end
+   else if not SameText(TPath.GetExtension(AFilePath), '.nbk') then begin
       Exit;
    end;
    FileDirectory := NormalizeDirectory(TPath.GetDirectoryName(AFilePath));
@@ -155,7 +169,8 @@ begin
    Runs := AConfigurationDatabase.GetSuccessfulBackupRuns(ADatabaseId);
    SetLength(FullRuns, 0);
    for Index := Low(Runs) to High(Runs) do begin
-      if (Runs[Index].BackupLevel = 0) and
+      if (Runs[Index].BackupMethod = bmNBackup) and
+         (Runs[Index].BackupLevel = 0) and
          SameText(NormalizeDirectory(Runs[Index].DestinationPath), Destination) then begin
          FullRunIndex := Length(FullRuns);
          SetLength(FullRuns, FullRunIndex + 1);
@@ -179,7 +194,8 @@ begin
         before the full backup, so an interrupted cleanup never destroys
         the base while an incremental still depends on it. }
       for RunIndex := Low(Runs) to High(Runs) do begin
-         if (Runs[RunIndex].BackupLevel = 1) and
+         if (Runs[RunIndex].BackupMethod = bmNBackup) and
+            (Runs[RunIndex].BackupLevel = 1) and
             (Runs[RunIndex].ChainBaseRunId = Run.RunId) then begin
             AppendRun(ChainRuns, Runs[RunIndex]);
             AppendInteger(RunIds, Runs[RunIndex].RunId);
@@ -190,7 +206,7 @@ begin
 
       for RunIndex := Low(ChainRuns) to High(ChainRuns) do begin
          if not IsSafeBackupFile(ChainRuns[RunIndex].BackupFilePath,
-            Destination) then begin
+            Destination, bmNBackup) then begin
             Result.ErrorMessage :=
                'Ruta de copia no v'#225'lida: ' +
                ChainRuns[RunIndex].BackupFilePath;
@@ -258,6 +274,105 @@ begin
    end;
 end;
 
+function PerformLogicalRetentionCleanup(
+   AConfigurationDatabase: TConfigurationDatabase; ADatabaseId: Integer;
+   const ADestinationPath: string; ARetentionCopies: Integer;
+   ADryRun: Boolean): TRetentionCleanupResult;
+var
+   CandidateCount : Integer;
+   Destination    : string;
+   Index          : Integer;
+   LogicalRuns    : TBackupRunInfos;
+   Run            : TBackupRunInfo;
+   RunIds         : TArray<Integer>;
+   Runs           : TBackupRunInfos;
+begin
+   Result := Default(TRetentionCleanupResult);
+   Destination := NormalizeDirectory(ADestinationPath);
+   if Destination = '' then begin
+      Result.ErrorMessage :=
+         'El directorio de destino de la retenci'#243'n no es v'#225'lido.';
+      Exit;
+   end;
+   if ARetentionCopies < 1 then begin
+      Result.ErrorMessage :=
+         'El n'#250'mero de copias a conservar no es v'#225'lido.';
+      Exit;
+   end;
+
+   Runs := AConfigurationDatabase.GetSuccessfulBackupRuns(ADatabaseId);
+   SetLength(LogicalRuns, 0);
+   for Index := Low(Runs) to High(Runs) do begin
+      if (Runs[Index].BackupMethod = bmGbak) and
+         SameText(NormalizeDirectory(Runs[Index].DestinationPath),
+            Destination) then begin
+         AppendRun(LogicalRuns, Runs[Index]);
+      end;
+   end;
+   SortRunsByRunId(LogicalRuns);
+
+   CandidateCount := Length(LogicalRuns) - ARetentionCopies;
+   if CandidateCount <= 0 then begin
+      Exit;
+   end;
+   Result.ChainsSelected := CandidateCount;
+
+   for Index := 0 to CandidateCount - 1 do begin
+      Run := LogicalRuns[Index];
+      if not IsSafeBackupFile(Run.BackupFilePath, Destination, bmGbak) then begin
+         Result.ErrorMessage :=
+            'Ruta de copia no v'#225'lida: ' + Run.BackupFilePath;
+         Break;
+      end;
+
+      SetLength(RunIds, 0);
+      if ADryRun then begin
+         if FileExists(Run.BackupFilePath) then begin
+            AppendString(Result.AffectedFiles, Run.BackupFilePath);
+         end
+         else begin
+            Inc(Result.FilesMissing);
+         end;
+         Continue;
+      end;
+
+      if FileExists(Run.BackupFilePath) then begin
+         try
+            TFile.Delete(Run.BackupFilePath);
+            if FileExists(Run.BackupFilePath) then begin
+               Result.ErrorMessage :=
+                  'No se pudo eliminar "' + Run.BackupFilePath + '".';
+               Break;
+            end;
+            Inc(Result.FilesDeleted);
+            AppendString(Result.AffectedFiles, Run.BackupFilePath);
+         except
+            on E: Exception do begin
+               Result.ErrorMessage :=
+                  'No se pudo eliminar "' + Run.BackupFilePath + '": ' +
+                  E.Message;
+               Break;
+            end;
+         end;
+      end
+      else begin
+         Inc(Result.FilesMissing);
+      end;
+
+      AppendInteger(RunIds, Run.RunId);
+      try
+         AConfigurationDatabase.RetireBackupRuns(RunIds);
+      except
+         on E: Exception do begin
+            Result.ErrorMessage :=
+               'No se pudo marcar la copia como retirada: ' + E.Message;
+            Break;
+         end;
+      end;
+      Inc(Result.ChainsRetired);
+   end;
+end;
+
 function PerformBackupDeletion(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId, ARunId: Integer; ADeleteIncrementals: Boolean): TBackupDeletionResult;
 var
@@ -286,9 +401,10 @@ begin
       Exit;
    end;
 
-   if ADeleteIncrementals then begin
+   if (SelectedRun.BackupMethod = bmNBackup) and ADeleteIncrementals then begin
       for Index := Low(Runs) to High(Runs) do begin
-         if (Runs[Index].BackupLevel <> 0) and
+         if (Runs[Index].BackupMethod = bmNBackup) and
+            (Runs[Index].BackupLevel <> 0) and
             (Runs[Index].ChainBaseRunId = ARunId) then begin
             AppendRun(Target, Runs[Index]);
          end;
@@ -298,7 +414,8 @@ begin
 
    for Index := Low(Target) to High(Target) do begin
       if not IsSafeBackupFile(Target[Index].BackupFilePath,
-         NormalizeDirectory(Target[Index].DestinationPath)) then begin
+         NormalizeDirectory(Target[Index].DestinationPath),
+         Target[Index].BackupMethod) then begin
          Result.ErrorMessage :=
             'Ruta de copia no v'#225'lida: ' + Target[Index].BackupFilePath;
          Exit;
@@ -375,7 +492,8 @@ begin
    Runs := AConfigurationDatabase.GetSuccessfulBackupRuns(ADatabaseId, True);
    SetLength(FullRuns, 0);
    for Index := Low(Runs) to High(Runs) do begin
-      if Runs[Index].BackupLevel = 0 then begin
+      if (Runs[Index].BackupMethod = bmNBackup) and
+         (Runs[Index].BackupLevel = 0) then begin
          AppendRun(FullRuns, Runs[Index]);
       end;
    end;
@@ -389,7 +507,8 @@ begin
       SetLength(RunIds, 0);
       ChainRetired := FullRun.RetiredAt > 0;
       for RunIndex := Low(Runs) to High(Runs) do begin
-         if (Runs[RunIndex].BackupLevel <> 0) and
+         if (Runs[RunIndex].BackupMethod = bmNBackup) and
+            (Runs[RunIndex].BackupLevel <> 0) and
             (Runs[RunIndex].ChainBaseRunId = FullRun.RunId) then begin
             AppendInteger(RunIds, Runs[RunIndex].RunId);
             if Runs[RunIndex].RetiredAt <= 0 then begin
@@ -401,6 +520,47 @@ begin
          Continue;
       end;
       AppendInteger(RunIds, FullRun.RunId);
+      AConfigurationDatabase.DeleteRetiredBackupRuns(RunIds);
+      Inc(Result);
+   end;
+end;
+
+function PruneRetiredLogicalHistory(
+   AConfigurationDatabase: TConfigurationDatabase;
+   ADatabaseId, ARetentionCopies: Integer): Integer;
+var
+   Index      : Integer;
+   KeepLimit  : Integer;
+   LogicalRuns: TBackupRunInfos;
+   Run        : TBackupRunInfo;
+   RunIds     : TArray<Integer>;
+   Runs       : TBackupRunInfos;
+begin
+   Result := 0;
+   if (AConfigurationDatabase = nil) or (ARetentionCopies < 1) then begin
+      Exit;
+   end;
+
+   KeepLimit := ARetentionCopies * 2;
+   Runs := AConfigurationDatabase.GetSuccessfulBackupRuns(ADatabaseId, True);
+   SetLength(LogicalRuns, 0);
+   for Index := Low(Runs) to High(Runs) do begin
+      if Runs[Index].BackupMethod = bmGbak then begin
+         AppendRun(LogicalRuns, Runs[Index]);
+      end;
+   end;
+   SortRunsByRunId(LogicalRuns);
+   if Length(LogicalRuns) <= KeepLimit then begin
+      Exit;
+   end;
+
+   for Index := 0 to Length(LogicalRuns) - KeepLimit - 1 do begin
+      Run := LogicalRuns[Index];
+      if Run.RetiredAt <= 0 then begin
+         Continue;
+      end;
+      SetLength(RunIds, 0);
+      AppendInteger(RunIds, Run.RunId);
       AConfigurationDatabase.DeleteRetiredBackupRuns(RunIds);
       Inc(Result);
    end;
@@ -424,21 +584,31 @@ begin
          DatabaseReference.DatabaseId);
       Inc(Result, PruneRetiredBackupHistory(AConfigurationDatabase,
          DatabaseReference.DatabaseId, Schedule.RetentionChains));
+      Inc(Result, PruneRetiredLogicalHistory(AConfigurationDatabase,
+         DatabaseReference.DatabaseId, Schedule.LogicalRetention));
    end;
 end;
 
 procedure LogRetentionCleanup(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId: Integer; const ADatabaseName: string;
-   const ACleanupResult: TRetentionCleanupResult);
+   const ACleanupResult: TRetentionCleanupResult;
+   AMethod: TBackupMethod);
 var
    Detail    : string;
    Index     : Integer;
    MessageText: string;
    Severity  : string;
+   UnitText  : string;
 begin
    if ACleanupResult.ErrorMessage <> '' then begin
       Severity := CActivitySeverityError;
-      MessageText := 'La limpieza de retenci'#243'n ha fallado.';
+      if AMethod = bmGbak then begin
+         MessageText :=
+            'La limpieza de retenci'#243'n l'#243'gica ha fallado.';
+      end
+      else begin
+         MessageText := 'La limpieza de retenci'#243'n ha fallado.';
+      end;
       Detail := ACleanupResult.ErrorMessage;
    end
    else begin
@@ -453,10 +623,17 @@ begin
       else begin
          Severity := CActivitySeveritySuccess;
       end;
+      if AMethod = bmGbak then begin
+         UnitText := 'copia(s) l'#243'gica(s)';
+      end
+      else begin
+         UnitText := 'cadena(s)';
+      end;
       MessageText := Format(
-         'Limpieza de retenci'#243'n completada: %d cadena(s) retirada(s), ' +
+         'Limpieza de retenci'#243'n completada: %d %s retirada(s), ' +
          '%d archivo(s) eliminado(s).',
-         [ACleanupResult.ChainsRetired, ACleanupResult.FilesDeleted]);
+         [ACleanupResult.ChainsRetired, UnitText,
+          ACleanupResult.FilesDeleted]);
       if ACleanupResult.FilesMissing > 0 then begin
          MessageText := MessageText + Format(
             ' Archivos ausentes: %d.', [ACleanupResult.FilesMissing]);

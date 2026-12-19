@@ -2,10 +2,17 @@ unit BackupRuntime;
 
 interface
 
+uses
+   ConfigurationDatabase;
+
 type
+  TBackupOperationKind = (bokBackup, bokRestore, bokVerificationRestore);
+
   TBackupProgressInfo = record
     DatabaseId   : Integer;
     DatabaseName : string;
+    Method       : TBackupMethod;
+    Kind         : TBackupOperationKind;
     Level        : Integer;
     Percent      : Integer;
   end;
@@ -16,8 +23,12 @@ function GetBackupProgress(ADatabaseId: Integer;
    out AProgress: TBackupProgressInfo): Boolean;
 function IsAnyBackupRunning: Boolean;
 function IsDatabaseBackupRunning(ADatabaseId: Integer): Boolean;
-function TryBeginBackup(ADatabaseId, ALevel: Integer;
+function TryBeginBackup(ADatabaseId: Integer; AMethod: TBackupMethod;
+   ALevel: Integer;
    const ADatabaseName, ADatabasePath: string): Boolean;
+function TryBeginRestore(ADatabaseId: Integer; AMethod: TBackupMethod;
+   const ADatabaseName: string; AEstimatedBytes: Int64;
+   AKind: TBackupOperationKind = bokRestore): Boolean;
 
 implementation
 
@@ -31,6 +42,8 @@ uses
 type
    TBackupOperation = record
       DatabaseName : string;
+      Method       : TBackupMethod;
+      Kind         : TBackupOperationKind;
       Level        : Integer;
       SourceSize   : Int64;
       StartedAt    : TDateTime;
@@ -43,6 +56,9 @@ const
    CMinimumFullSeconds = 2.0;
    CDefaultFullSeconds = 15.0;
    CIncrementalSeconds = 4.0;
+   CRestoreBytesPerSecond = 10 * 1024 * 1024;
+   CMinimumRestoreSeconds = 3.0;
+   CDefaultRestoreSeconds = 15.0;
 
 var
    FBackupOperations : TDictionary<Integer, TBackupOperation>;
@@ -71,7 +87,16 @@ end;
 
 function EstimateDurationSeconds(const AOperation: TBackupOperation): Double;
 begin
-   if AOperation.Level = 0 then begin
+   if AOperation.Kind <> bokBackup then begin
+      if AOperation.SourceSize <= 0 then begin
+         Result := CDefaultRestoreSeconds;
+      end
+      else begin
+         Result := Max(CMinimumRestoreSeconds,
+            AOperation.SourceSize / CRestoreBytesPerSecond);
+      end;
+   end
+   else if AOperation.Level = 0 then begin
       if AOperation.SourceSize <= 0 then begin
          Result := CDefaultFullSeconds;
       end
@@ -100,8 +125,8 @@ begin
       EstimatedSeconds := 1;
    end;
 
-   { nbackup has no progress output. The bar is advanced with a smooth curve
-     based on elapsed time and database size, always stopping below 100%. }
+   { Firebird utilities have no progress output. The bar is advanced with a
+     smooth curve based on elapsed time and size, always stopping below 100%. }
    Fraction := 1 - Exp(-(ElapsedSeconds / EstimatedSeconds) *
       CSimulatedCurveFactor);
    Result := Trunc(CSimulatedMaxPercent * Fraction);
@@ -113,14 +138,43 @@ begin
    end;
 end;
 
-function TryBeginBackup(ADatabaseId, ALevel: Integer;
+function TryBeginBackup(ADatabaseId: Integer; AMethod: TBackupMethod;
+   ALevel: Integer;
    const ADatabaseName, ADatabasePath: string): Boolean;
 var
    Operation : TBackupOperation;
 begin
    Operation.DatabaseName := ADatabaseName;
+   Operation.Method := AMethod;
+   Operation.Kind := bokBackup;
    Operation.Level := ALevel;
    Operation.SourceSize := GetDatabaseFileSize(ADatabasePath);
+   Operation.StartedAt := Now;
+
+   FLock.Enter;
+   try
+      if FBackupOperations.ContainsKey(ADatabaseId) then begin
+         Result := False;
+         Exit;
+      end;
+      FBackupOperations.Add(ADatabaseId, Operation);
+      Result := True;
+   finally
+      FLock.Leave;
+   end;
+end;
+
+function TryBeginRestore(ADatabaseId: Integer; AMethod: TBackupMethod;
+   const ADatabaseName: string; AEstimatedBytes: Int64;
+   AKind: TBackupOperationKind): Boolean;
+var
+   Operation : TBackupOperation;
+begin
+   Operation.DatabaseName := ADatabaseName;
+   Operation.Method := AMethod;
+   Operation.Kind := AKind;
+   Operation.Level := 0;
+   Operation.SourceSize := AEstimatedBytes;
    Operation.StartedAt := Now;
 
    FLock.Enter;
@@ -182,6 +236,8 @@ begin
       end;
       AProgress.DatabaseId := ADatabaseId;
       AProgress.DatabaseName := Operation.DatabaseName;
+      AProgress.Method := Operation.Method;
+      AProgress.Kind := Operation.Kind;
       AProgress.Level := Operation.Level;
       AProgress.Percent := SimulatedPercent(Operation);
       Result := True;
@@ -219,6 +275,8 @@ begin
       end;
       AProgress.DatabaseId := BestDatabaseId;
       AProgress.DatabaseName := BestOperation.DatabaseName;
+      AProgress.Method := BestOperation.Method;
+      AProgress.Kind := BestOperation.Kind;
       AProgress.Level := BestOperation.Level;
       AProgress.Percent := SimulatedPercent(BestOperation);
       Result := True;

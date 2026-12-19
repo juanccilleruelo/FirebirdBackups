@@ -713,6 +713,10 @@ object MainForm: TMainForm
       Caption = '&Editar programaci'#243'n'
       OnClick = EditScheduleMenuItemClick
     end
+    object LogicalScheduleMenuItem: TMenuItem
+      Caption = '&Configurar copias l'#243'gicas...'
+      OnClick = LogicalScheduleMenuItemClick
+    end
     object DatabaseContextMenuSeparator: TMenuItem
       Caption = '-'
     end

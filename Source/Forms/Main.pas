@@ -32,10 +32,12 @@ type
     FBackupVerification: TBackupVerificationScheduler;
     FBackupHistorySignature: string;
     FConfigurationDatabase: TConfigurationDatabase;
+    FLogicalStateImages: TImageList;
     FLoadingDatabases: Boolean;
     FServerRunning: Boolean;
     procedure AddBackupDeletionLog(ADatabaseId: Integer;
-      const ADatabaseName, ASeverity, AMessage, ADetail: string);
+      const ADatabaseName, ASeverity, AMessage, ADetail: string;
+      const ACategory: string = 'backup');
     procedure AddRestoreLog(ADatabaseId: Integer;
       const ADatabaseName, ASeverity, AMessage, ADetail: string);
     procedure AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
@@ -45,6 +47,7 @@ type
     procedure DeleteBackupNode(ANode: TTreeNode);
     procedure DeleteDatabaseNode(ANode: TTreeNode);
     procedure EditDatabaseSchedule(ANode: TTreeNode);
+    procedure EnsureLogicalStateImages;
     function FindBackupRun(ADatabaseId, ARunId: Integer;
       out ARun: TBackupRunInfo): Boolean;
     function GetDatabaseNodeId(ANode: TTreeNode): Integer;
@@ -115,6 +118,7 @@ type
     DatabaseToolImages: TImageList;
     DatabaseContextMenu: TPopupMenu;
     EditScheduleMenuItem: TMenuItem;
+    LogicalScheduleMenuItem: TMenuItem;
     DatabaseContextMenuSeparator: TMenuItem;
     DeleteDatabaseMenuItem: TMenuItem;
     BackupContextMenu: TPopupMenu;
@@ -138,6 +142,7 @@ type
     procedure DeleteBackupMenuItemClick(Sender: TObject);
     procedure DeleteDatabaseMenuItemClick(Sender: TObject);
     procedure EditScheduleMenuItemClick(Sender: TObject);
+    procedure LogicalScheduleMenuItemClick(Sender: TObject);
     procedure FileExitMenuItemClick(Sender: TObject);
     procedure HelpAboutMenuItemClick(Sender: TObject);
     procedure MainFormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -156,6 +161,7 @@ implementation
 uses
    BackupRetention,
    BackupRuntime,
+   LogicalSchedule,
    Schedule,
    FirebirdServerDetection,
    FirebirdCredentials,
@@ -164,6 +170,7 @@ uses
    System.StrUtils,
    System.SysUtils,
    Vcl.Graphics,
+   Vcl.ImgList,
    Vcl.Imaging.pngimage, { Registers PNG support for images stored in the DFM. }
    Winapi.Windows;
 
@@ -172,11 +179,16 @@ uses
 const
    CActiveStateImageIndex = 0;
    CInactiveStateImageIndex = 1;
+   CLogicalInactiveStateImageIndex = 0;
+   CLogicalActiveStateImageIndex = 1;
 
 function ActivityCategoryName(const ACategory: string): string;
 begin
    if SameText(ACategory, 'backup') then begin
       Result := 'Copia';
+   end
+   else if SameText(ACategory, 'logical') then begin
+      Result := 'Copia l'#243'gica';
    end
    else if SameText(ACategory, 'schedule') then begin
       Result := 'Agenda';
@@ -238,7 +250,10 @@ function BackupRunNodeText(const ARun: TBackupRunInfo): string;
 var
    RunTime : TDateTime;
 begin
-   if ARun.BackupLevel = 0 then begin
+   if ARun.BackupMethod = bmGbak then begin
+      Result := 'L'#243'gica';
+   end
+   else if ARun.BackupLevel = 0 then begin
       Result := 'Completa';
    end
    else begin
@@ -263,7 +278,10 @@ function BackupMenuHeaderText(ANode: TTreeNode): string;
 var
    DashPosition : Integer;
 begin
-   if ANode.Level = 1 then begin
+   if Pos('L'#243'gica', ANode.Text) = 1 then begin
+      Result := 'Copia l'#243'gica';
+   end
+   else if ANode.Level = 1 then begin
       Result := 'Copia completa';
    end
    else begin
@@ -297,6 +315,39 @@ begin
    end;
 end;
 
+procedure TMainForm.EnsureLogicalStateImages;
+
+   procedure AddCircleImage(AColor, ABorderColor: TColor);
+   var
+      Bitmap : Vcl.Graphics.TBitmap;
+   begin
+      Bitmap := Vcl.Graphics.TBitmap.Create;
+      try
+         Bitmap.Width := 16;
+         Bitmap.Height := 16;
+         Bitmap.Canvas.Brush.Color := clFuchsia;
+         Bitmap.Canvas.FillRect(Rect(0, 0, 16, 16));
+         Bitmap.Canvas.Pen.Color := ABorderColor;
+         Bitmap.Canvas.Brush.Color := AColor;
+         Bitmap.Canvas.Ellipse(2, 2, 14, 14);
+         FLogicalStateImages.AddMasked(Bitmap, clFuchsia);
+      finally
+         Bitmap.Free;
+      end;
+   end;
+
+begin
+   if FLogicalStateImages = nil then begin
+      FLogicalStateImages := TImageList.Create(Self);
+      FLogicalStateImages.ColorDepth := cd32Bit;
+      FLogicalStateImages.Width := 16;
+      FLogicalStateImages.Height := 16;
+      AddCircleImage(RGB(176, 176, 176), RGB(96, 96, 96));
+      AddCircleImage(RGB(40, 150, 64), RGB(24, 96, 40));
+   end;
+   DatabaseTreeView.StateImages := FLogicalStateImages;
+end;
+
 procedure TMainForm.AddDatabaseNode(const ADatabaseReference: TDatabaseReference);
 var
    Node : TTreeNode;
@@ -325,6 +376,7 @@ begin
       FBackupScheduler := nil;
    end;
    PruneAllRetiredBackupHistory(FConfigurationDatabase);
+   EnsureLogicalStateImages;
    LoadDatabaseNodes;
    UpdateFirebirdServerStatus;
    FBackupScheduler := TBackupScheduler.Create(FConfigurationDatabase);
@@ -504,7 +556,7 @@ begin
    Result := not IsDatabaseBackupRunning(ADatabaseId);
    if not Result then begin
       MessageBox(Handle,
-         PChar('No se puede eliminar una copia mientras hay una copia en curso ' +
+         PChar('No se puede eliminar una copia mientras hay una operaci'#243'n en curso ' +
             'para esta base de datos.'),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end;
@@ -515,17 +567,19 @@ begin
    Result := not IsDatabaseBackupRunning(ADatabaseId);
    if not Result then begin
       MessageBox(Handle,
-         PChar('No se puede eliminar la base de datos mientras hay una copia en curso.'),
+         PChar('No se puede eliminar la base de datos mientras hay una operaci'#243'n ' +
+            'en curso.'),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end;
 end;
 
 procedure TMainForm.AddBackupDeletionLog(ADatabaseId: Integer;
-   const ADatabaseName, ASeverity, AMessage, ADetail: string);
+   const ADatabaseName, ASeverity, AMessage, ADetail: string;
+   const ACategory: string);
 begin
    try
       FConfigurationDatabase.AddActivityLog(ADatabaseId, ADatabaseName,
-         ASeverity, 'backup', AMessage, ADetail);
+         ASeverity, ACategory, AMessage, ADetail);
    except
       on E: Exception do begin
          MessageBox(Handle,
@@ -564,7 +618,7 @@ begin
    end
    else if IsDatabaseBackupRunning(ADatabaseId) then begin
       MessageBox(Handle,
-         PChar('No se puede generar una base de datos mientras hay una copia ' +
+         PChar('No se puede generar una base de datos mientras hay una operaci'#243'n ' +
             'en curso para esta base de datos.'),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
       Result := False;
@@ -576,17 +630,16 @@ var
    BackupDirectory : string;
    DatabaseId      : Integer;
    DatabaseName    : string;
-   DetailText      : string;
    DirectoryDialog : TFileOpenDialog;
-   ErrorText       : string;
-   Index           : Integer;
+   EstimatedBytes  : Int64;
    IsFull          : Boolean;
+   IsLogical       : Boolean;
    MessageText     : string;
-   RestoreResult   : TBackupRestoreResult;
    RestoreDirectory: string;
    RootNode        : TTreeNode;
    Run             : TBackupRunInfo;
    RunId           : Integer;
+   Thread          : TThread;
 begin
    if (ANode = nil) or ((ANode.Level <> 1) and (ANode.Level <> 2)) then begin
       Exit;
@@ -611,8 +664,22 @@ begin
       Exit;
    end;
    IsFull := Run.BackupLevel = 0;
+   IsLogical := Run.BackupMethod = bmGbak;
 
-   if IsFull then begin
+   if IsLogical then begin
+      MessageText :=
+         #191'Generar una base de datos NUEVA a partir de esta copia l'#243'gica?' +
+         sLineBreak + sLineBreak +
+         'Se pedir'#225' una carpeta de destino y se crear'#225' all'#237' un archivo .fdb ' +
+         'nuevo, restaurando esta copia l'#243'gica con gbak.' + sLineBreak +
+         sLineBreak +
+         'La base de datos original NO se abrir'#225' ni se modificar'#225'. Las ' +
+         'copias tampoco se modificar'#225'n.' + sLineBreak + sLineBreak +
+         'La base generada contendr'#225' los datos en la fecha de la copia del ' +
+         FormatDateTime('dd/mm/yyyy hh:nn', Run.StartedAt) +
+         ', no los cambios posteriores.';
+   end
+   else if IsFull then begin
       MessageText :=
          #191'Generar una base de datos NUEVA a partir de esta copia completa?' +
          sLineBreak + sLineBreak +
@@ -668,75 +735,135 @@ begin
    if not CanStartRestore(DatabaseId) then begin
       Exit;
    end;
-   RestoreResult := Default(TBackupRestoreResult);
-   Screen.Cursor := crHourGlass;
+   EstimatedBytes := EstimateRestoreBytes(FConfigurationDatabase, DatabaseId,
+      RunId);
+   if not TryBeginRestore(DatabaseId, Run.BackupMethod, DatabaseName,
+      EstimatedBytes) then begin
+      MessageBox(Handle,
+         PChar('Ya hay una operaci'#243'n en curso para esta base de datos.'),
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+      Exit;
+   end;
+
    StatusBar.SimpleText := 'Generando base de datos...';
    try
-      try
-         RestoreResult := RestoreBackupRun(FConfigurationDatabase,
-            DatabaseId, RunId, RestoreDirectory);
-      except
-         on E: Exception do begin
+      Thread := TThread.CreateAnonymousThread(
+         procedure
+         var
+            Callback     : TThreadProcedure;
+            DetailText   : string;
+            ErrorText    : string;
+            LogType      : string;
+            RestoreResult: TBackupRestoreResult;
+         begin
             RestoreResult := Default(TBackupRestoreResult);
-            RestoreResult.ErrorMessage := E.Message;
-         end;
-      end;
-   finally
-      Screen.Cursor := crDefault;
-      StatusBar.SimpleText := 'Ready';
-   end;
+            try
+               RestoreResult := RestoreBackupRun(FConfigurationDatabase,
+                  DatabaseId, RunId, RestoreDirectory);
+            except
+               on E: Exception do begin
+                  RestoreResult := Default(TBackupRestoreResult);
+                  RestoreResult.ErrorMessage := E.Message;
+               end;
+            end;
 
-   DetailText := '';
-   if RestoreResult.RestoredDatabasePath <> '' then begin
-      DetailText := 'Archivo generado: ' +
-         RestoreResult.RestoredDatabasePath;
-   end;
-   if Length(RestoreResult.BackupFilePaths) > 0 then begin
-      if DetailText <> '' then begin
-         DetailText := DetailText + sLineBreak;
-      end;
-      DetailText := DetailText + 'Archivos de copia:';
-   end;
-   for Index := Low(RestoreResult.BackupFilePaths) to
-      High(RestoreResult.BackupFilePaths) do begin
-      DetailText := DetailText + sLineBreak + '  ' +
-         RestoreResult.BackupFilePaths[Index];
-   end;
-   if RestoreResult.Diagnostics <> '' then begin
-      if DetailText <> '' then begin
-         DetailText := DetailText + sLineBreak;
-      end;
-      DetailText := DetailText + RestoreResult.Diagnostics;
-   end;
+            Callback :=
+               procedure
+               var
+                  K : Integer;
+               begin
+                  try
+                     DetailText := '';
+                     if RestoreResult.RestoredDatabasePath <> '' then begin
+                        DetailText := 'Archivo generado: ' +
+                           RestoreResult.RestoredDatabasePath;
+                     end;
+                     if Length(RestoreResult.BackupFilePaths) > 0 then begin
+                        if DetailText <> '' then begin
+                           DetailText := DetailText + sLineBreak;
+                        end;
+                        DetailText := DetailText + 'Archivos de copia:';
+                     end;
+                     for K := Low(RestoreResult.BackupFilePaths) to
+                        High(RestoreResult.BackupFilePaths) do begin
+                        DetailText := DetailText + sLineBreak + '  ' +
+                           RestoreResult.BackupFilePaths[K];
+                     end;
+                     if RestoreResult.Diagnostics <> '' then begin
+                        if DetailText <> '' then begin
+                           DetailText := DetailText + sLineBreak;
+                        end;
+                        DetailText := DetailText + RestoreResult.Diagnostics;
+                     end;
 
-   if RestoreResult.Success then begin
-      AddRestoreLog(DatabaseId, DatabaseName, CActivitySeveritySuccess,
-         'Base de datos generada manualmente desde una copia ' +
-         IfThen(IsFull, 'completa', 'incremental') + '.', DetailText);
-      ReloadActivityLog(True);
-      MessageBox(Handle,
-         PChar('Base de datos generada correctamente.' + sLineBreak +
-            sLineBreak + 'Archivo:' + sLineBreak +
-            RestoreResult.RestoredDatabasePath + sLineBreak + sLineBreak +
-            'La base de datos original no se ha modificado.'),
-         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
-   end
-   else begin
-      ErrorText := RestoreResult.ErrorMessage;
-      if ErrorText = '' then begin
-         ErrorText := 'Error desconocido.';
+                     if RestoreResult.Success then begin
+                        if IsLogical then begin
+                           LogType := 'l'#243'gica';
+                        end
+                        else begin
+                           LogType := IfThen(IsFull, 'completa', 'incremental');
+                        end;
+                        AddRestoreLog(DatabaseId, DatabaseName,
+                           CActivitySeveritySuccess,
+                           'Base de datos generada manualmente desde una copia ' +
+                           LogType + '.', DetailText);
+                     end
+                     else begin
+                        ErrorText := RestoreResult.ErrorMessage;
+                        if ErrorText = '' then begin
+                           ErrorText := 'Error desconocido.';
+                        end;
+                        if DetailText <> '' then begin
+                           DetailText := DetailText + sLineBreak;
+                        end;
+                        AddRestoreLog(DatabaseId, DatabaseName,
+                           CActivitySeverityError,
+                           'No se pudo generar la base de datos desde la copia seleccionada.',
+                           DetailText + 'Error: ' + ErrorText);
+                     end;
+                     ReloadActivityLog(True);
+                  finally
+                     EndBackup(DatabaseId);
+                     StatusBar.SimpleText := 'Ready';
+                  end;
+
+                  if RestoreResult.Success then begin
+                     MessageBox(Handle,
+                        PChar('Base de datos generada correctamente.' +
+                           sLineBreak + sLineBreak + 'Archivo:' +
+                           sLineBreak +
+                           RestoreResult.RestoredDatabasePath + sLineBreak +
+                           sLineBreak +
+                           'La base de datos original no se ha modificado.'),
+                        'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+                  end
+                  else begin
+                     ErrorText := RestoreResult.ErrorMessage;
+                     if ErrorText = '' then begin
+                        ErrorText := 'Error desconocido.';
+                     end;
+                     MessageBox(Handle,
+                        PChar('No se pudo generar la base de datos.' +
+                           sLineBreak + sLineBreak + ErrorText),
+                        'FirebirdBackups', MB_OK or MB_ICONERROR);
+                  end;
+               end;
+            TThread.Queue(nil, Callback);
+         end);
+      Thread.Start;
+   except
+      on E: Exception do begin
+         EndBackup(DatabaseId);
+         StatusBar.SimpleText := 'Ready';
+         AddRestoreLog(DatabaseId, DatabaseName, CActivitySeverityError,
+            'No se pudo iniciar la generaci'#243'n de la base de datos.',
+            E.Message);
+         ReloadActivityLog(True);
+         MessageBox(Handle,
+            PChar('No se pudo iniciar la generaci'#243'n de la base de datos.' +
+               sLineBreak + sLineBreak + E.Message),
+            'FirebirdBackups', MB_OK or MB_ICONERROR);
       end;
-      if DetailText <> '' then begin
-         DetailText := DetailText + sLineBreak;
-      end;
-      AddRestoreLog(DatabaseId, DatabaseName, CActivitySeverityError,
-         'No se pudo generar la base de datos desde la copia seleccionada.',
-         DetailText + 'Error: ' + ErrorText);
-      ReloadActivityLog(True);
-      MessageBox(Handle,
-         PChar('No se pudo generar la base de datos.' + sLineBreak +
-            sLineBreak + ErrorText),
-         'FirebirdBackups', MB_OK or MB_ICONERROR);
    end;
 end;
 
@@ -748,9 +875,12 @@ var
    DetailText   : string;
    Index        : Integer;
    IsFull       : Boolean;
+   IsLogical    : Boolean;
+   LogCategory  : string;
    LogMessage   : string;
    MessageText  : string;
    RootNode     : TTreeNode;
+   Run          : TBackupRunInfo;
    RunId        : Integer;
    Severity     : string;
 begin
@@ -767,13 +897,28 @@ begin
    end;
    DatabaseId := GetDatabaseNodeId(RootNode);
    DatabaseName := RootNode.Text;
-   IsFull := ANode.Level = 1;
 
    if not CanDeleteBackup(DatabaseId) then begin
       Exit;
    end;
+   if not FindBackupRun(DatabaseId, RunId, Run) then begin
+      MessageBox(Handle,
+         PChar('No se encontr'#243' la copia seleccionada en el historial.'),
+         'FirebirdBackups', MB_OK or MB_ICONERROR);
+      Exit;
+   end;
+   IsFull := Run.BackupLevel = 0;
+   IsLogical := Run.BackupMethod = bmGbak;
 
-   if IsFull then begin
+   if IsLogical then begin
+      MessageText :=
+         #191'Eliminar esta copia l'#243'gica?' + sLineBreak + sLineBreak +
+         'Se borrar'#225' definitivamente su archivo .fbk del disco; esta copia ya ' +
+         'no se podr'#225' restaurar. Solo quedar'#225' su huella en el historial: ' +
+         'constancia de que existi'#243', marcada como retirada, pero sin archivo ' +
+         'en el disco.';
+   end
+   else if IsFull then begin
       MessageText :=
          #191'Eliminar esta copia completa y todas sus copias incrementales?' +
          sLineBreak + sLineBreak +
@@ -800,7 +945,7 @@ begin
    end;
 
    DeleteResult := PerformBackupDeletion(FConfigurationDatabase, DatabaseId,
-      RunId, IsFull);
+      RunId, IsFull and (not IsLogical));
 
    if DeleteResult.ErrorMessage <> '' then begin
       AddBackupDeletionLog(DatabaseId, DatabaseName,
@@ -822,15 +967,23 @@ begin
       Exit;
    end;
 
-   if IsFull then begin
+   if IsLogical then begin
+      LogMessage := Format(
+         'Copia l'#243'gica retirada manualmente: %d registro(s), %d archivo(s) eliminado(s).',
+         [DeleteResult.RunsRetired, DeleteResult.FilesDeleted]);
+      LogCategory := 'logical';
+   end
+   else if IsFull then begin
       LogMessage := Format(
          'Copia completa retirada manualmente: %d registro(s), %d archivo(s) eliminado(s).',
          [DeleteResult.RunsRetired, DeleteResult.FilesDeleted]);
+      LogCategory := 'backup';
    end
    else begin
       LogMessage := Format(
          'Copia incremental retirada manualmente: %d archivo(s) eliminado(s).',
          [DeleteResult.FilesDeleted]);
+      LogCategory := 'backup';
    end;
    if DeleteResult.FilesMissing > 0 then begin
       Severity := CActivitySeverityWarning;
@@ -854,7 +1007,7 @@ begin
          [DeleteResult.FilesMissing]);
    end;
    AddBackupDeletionLog(DatabaseId, DatabaseName, Severity, LogMessage,
-      DetailText);
+      DetailText, LogCategory);
 
    RefreshBackupNodes(True);
    ReloadActivityLog(True);
@@ -943,6 +1096,41 @@ begin
    if (Node <> nil) and (Node.Level = 0) then begin
       EditDatabaseSchedule(Node);
    end;
+end;
+
+procedure TMainForm.LogicalScheduleMenuItemClick(Sender: TObject);
+var
+   DatabaseId        : Integer;
+   DatabaseReference : TDatabaseReference;
+   LogicalForm       : TLogicalScheduleForm;
+   Node              : TTreeNode;
+begin
+   if not FServerRunning then begin
+      Exit;
+   end;
+
+   Node := DatabaseTreeView.Selected;
+   if (Node = nil) or (Node.Level <> 0) then begin
+      Exit;
+   end;
+   DatabaseId := GetDatabaseNodeId(Node);
+   if DatabaseId <= 0 then begin
+      Exit;
+   end;
+   if not FConfigurationDatabase.GetDatabaseById(DatabaseId,
+      DatabaseReference) then begin
+      MessageBox(Handle, 'No se encontr'#243' la base de datos seleccionada.',
+         'FirebirdBackups', MB_OK or MB_ICONERROR);
+      Exit;
+   end;
+   LogicalForm := TLogicalScheduleForm.Create(Self);
+   try
+      LogicalForm.Initialize(FConfigurationDatabase, DatabaseReference);
+      LogicalForm.ShowModal;
+   finally
+      LogicalForm.Free;
+   end;
+   UpdateDatabaseNodeState(Node);
 end;
 
 procedure TMainForm.FileExitMenuItemClick(Sender: TObject);
@@ -1075,6 +1263,7 @@ begin
    ANode.Text := BackupRunNodeText(ARun);
    ANode.ImageIndex := -1;
    ANode.SelectedIndex := -1;
+   ANode.StateIndex := -1;
 end;
 
 procedure TMainForm.RefreshBackupNodes(AForce: Boolean);
@@ -1283,7 +1472,7 @@ begin
    if IsAnyBackupRunning then begin
       CanClose := False;
       MessageBox(Handle,
-         PChar('Hay una copia en curso. Espere a que termine para cerrar la aplicaci'#243'n.'),
+         PChar('Hay una operaci'#243'n en curso. Espere a que termine para cerrar la aplicaci'#243'n.'),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end
    else if (FBackupVerification <> nil) and
@@ -1457,6 +1646,7 @@ end;
 procedure TMainForm.UpdateBackupProgress;
 var
    LevelText            : string;
+   MethodText           : string;
    PreferredDatabaseId  : Integer;
    Progress             : TBackupProgressInfo;
 begin
@@ -1469,13 +1659,46 @@ begin
       end;
    end;
 
-   LevelText := BackupLevelName(Progress.Level);
-   if Progress.DatabaseName <> '' then begin
-      BackupProgressLabel.Caption := 'Copia ' + LevelText + ' en curso: ' +
-         Progress.DatabaseName;
+   if Progress.Method = bmGbak then begin
+      MethodText := 'gbak';
    end
    else begin
-      BackupProgressLabel.Caption := 'Copia ' + LevelText + ' en curso';
+      MethodText := 'nbackup';
+   end;
+   if Progress.Kind = bokBackup then begin
+      if Progress.Method = bmGbak then begin
+         LevelText := 'l'#243'gica';
+      end
+      else begin
+         LevelText := BackupLevelName(Progress.Level);
+      end;
+      if Progress.DatabaseName <> '' then begin
+         BackupProgressLabel.Caption := 'Copia ' + LevelText + ' en curso: ' +
+            Progress.DatabaseName;
+      end
+      else begin
+         BackupProgressLabel.Caption := 'Copia ' + LevelText + ' en curso';
+      end;
+   end
+   else if Progress.Kind = bokRestore then begin
+      if Progress.DatabaseName <> '' then begin
+         BackupProgressLabel.Caption := 'Generando base de datos (' +
+            MethodText + '): ' + Progress.DatabaseName;
+      end
+      else begin
+         BackupProgressLabel.Caption := 'Generando base de datos (' +
+            MethodText + ')';
+      end;
+   end
+   else begin
+      if Progress.DatabaseName <> '' then begin
+         BackupProgressLabel.Caption := 'Generando base para verificaci'#243'n (' +
+            MethodText + '): ' + Progress.DatabaseName;
+      end
+      else begin
+         BackupProgressLabel.Caption :=
+            'Generando base para verificaci'#243'n (' + MethodText + ')';
+      end;
    end;
    BackupProgressBar.Position := Progress.Percent;
    BackupProgressPanel.Visible := True;
@@ -1484,6 +1707,7 @@ end;
 procedure TMainForm.UpdateDatabaseNodeState(ANode: TTreeNode);
 var
    ImageIndex : Integer;
+   LogicalStateIndex : Integer;
    Schedule   : TBackupSchedule;
 begin
    if (ANode = nil) or (ANode.Level <> 0) or
@@ -1493,6 +1717,7 @@ begin
 
    Schedule := FConfigurationDatabase.GetBackupSchedule(
       GetDatabaseNodeId(ANode));
+   EnsureLogicalStateImages;
    if Schedule.Active then begin
       ImageIndex := CActiveStateImageIndex;
    end
@@ -1501,6 +1726,13 @@ begin
    end;
    ANode.ImageIndex := ImageIndex;
    ANode.SelectedIndex := ImageIndex;
+   if Schedule.LogicalActive then begin
+      LogicalStateIndex := CLogicalActiveStateImageIndex;
+   end
+   else begin
+      LogicalStateIndex := CLogicalInactiveStateImageIndex;
+   end;
+   ANode.StateIndex := LogicalStateIndex;
 end;
 
 procedure TMainForm.UpdateFirebirdServerStatus;

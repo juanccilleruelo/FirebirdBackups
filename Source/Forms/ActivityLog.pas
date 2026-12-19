@@ -59,6 +59,9 @@ begin
    if SameText(ACategory, 'backup') then begin
       Result := 'Copia';
    end
+   else if SameText(ACategory, 'logical') then begin
+      Result := 'Copia l'#243'gica';
+   end
    else if SameText(ACategory, 'schedule') then begin
       Result := 'Agenda';
    end

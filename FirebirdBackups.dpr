@@ -14,6 +14,8 @@ uses
    FireDAC.VCLUI.Wait,
    FirebirdServerDetection in 'Source\Firebird\FirebirdServerDetection.pas',
    FirebirdCredentials in 'Source\Firebird\FirebirdCredentials.pas',
+   ExternalTool in 'Source\Backup\ExternalTool.pas',
+   GbakExecutor in 'Source\Backup\GbakExecutor.pas',
    NBackupExecutor in 'Source\Backup\NBackupExecutor.pas',
    BackupRuntime in 'Source\Backup\BackupRuntime.pas',
    BackupRetention in 'Source\Backup\BackupRetention.pas',
@@ -24,6 +26,7 @@ uses
    About in 'Source\Forms\About.pas' {AboutForm},
    Credentials in 'Source\Forms\Credentials.pas' {CredentialsForm},
    Schedule in 'Source\Forms\Schedule.pas' {ScheduleForm},
+   LogicalSchedule in 'Source\Forms\LogicalSchedule.pas' {LogicalScheduleForm},
    Main in 'Source\Forms\Main.pas' {MainForm};
 
 {$R *.res}

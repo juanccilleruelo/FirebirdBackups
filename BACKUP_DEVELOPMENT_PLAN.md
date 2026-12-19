@@ -29,9 +29,8 @@ Initial default policy:
 - One periodic `nbackup` full backup, proposed weekly.
 - One `nbackup` incremental backup each day.
 - Retain two complete physical backup chains; make this count configurable.
-
-The exact role and schedule of `gbak` logical copies remain a product decision,
-but the data model and execution engine will support them from the beginning.
+- One independent `gbak` logical copy, weekly or monthly, with its own
+  activation, destination and retention; retain four copies by default.
 
 ## Phase 2: Startup environment checks
 
@@ -137,9 +136,6 @@ Use disposable databases and temporary destinations to test:
 
 ## Decisions pending
 
-- Exact recurrence for the default full backup.
-- Exact role and cadence of logical `gbak` backups.
 - Recovery policy for missed runs after the app has been closed.
-- Credential storage mechanism.
 - Application-specific queries that establish a restored database's health.
 - Script contract and authorization model.

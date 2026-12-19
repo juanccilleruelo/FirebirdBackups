@@ -11,6 +11,7 @@ type
     Success              : Boolean;
     DatabaseId           : Integer;
     DatabaseName         : string;
+    BackupMethod         : TBackupMethod;
     SelectedRunId        : Integer;
     SelectedLevel        : Integer;
     FullRunId            : Integer;
@@ -44,12 +45,16 @@ type
 function RestoreBackupRun(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId, ARunId: Integer;
    const ARestoreDirectory: string): TBackupRestoreResult;
+function EstimateRestoreBytes(AConfigurationDatabase: TConfigurationDatabase;
+   ADatabaseId, ARunId: Integer): Int64;
 
 implementation
 
 uses
    BackupRuntime,
+   ExternalTool,
    FirebirdServerDetection,
+   GbakExecutor,
    NBackupExecutor,
    System.Classes,
    System.IOUtils,
@@ -64,6 +69,7 @@ type
    TRestorePlan = record
       DatabaseId           : Integer;
       DatabaseName         : string;
+      BackupMethod         : TBackupMethod;
       SelectedRunId        : Integer;
       SelectedLevel        : Integer;
       FullRunId            : Integer;
@@ -72,6 +78,7 @@ type
       RestoreDirectory     : string;
       RestoredDatabasePath : string;
       BackupFiles          : TArray<string>;
+      SourceSize           : Int64;
    end;
 
    TVerificationWork = record
@@ -80,6 +87,18 @@ type
       ErrorMessage     : string;
       ValidationOutput : string;
       CleanupFailed    : Boolean;
+   end;
+
+   TVerificationTask = record
+      Plan          : TRestorePlan;
+      EstimatedBytes: Int64;
+      TempDirectory : string;
+   end;
+
+   TVerificationOutcome = record
+      Plan          : TRestorePlan;
+      Work          : TVerificationWork;
+      TempDirectory : string;
    end;
 
 procedure AppendDetailLine(var AText: string; const ALine: string);
@@ -116,7 +135,8 @@ end;
 
 function BuildRestoreDatabasePath(const ADatabaseName, ADatabasePath,
    ARestoreDirectory: string; ADatabaseId, AFullRunId, ASelectedRunId,
-   ASelectedLevel: Integer; AStartedAt: TDateTime): string;
+   ASelectedLevel: Integer; AMethod: TBackupMethod;
+   AStartedAt: TDateTime): string;
 var
    BaseName  : string;
    Candidate : string;
@@ -130,7 +150,10 @@ begin
       BaseName := SafeFileNamePart(
          TPath.GetFileNameWithoutExtension(ADatabasePath));
    end;
-   if ASelectedLevel = 0 then begin
+   if AMethod = bmGbak then begin
+      RunPart := 'L' + IntToStr(ASelectedRunId);
+   end
+   else if ASelectedLevel = 0 then begin
       RunPart := 'F' + IntToStr(AFullRunId);
    end
    else begin
@@ -186,53 +209,69 @@ begin
       Exit;
    end;
 
-   if SelectedRun.BackupLevel = 0 then begin
+   if SelectedRun.BackupMethod = bmGbak then begin
       FullRun := SelectedRun;
-   end
-   else if SelectedRun.BackupLevel = 1 then begin
-      if SelectedRun.ChainBaseRunId <= 0 then begin
-         AErrorMessage := 'La copia incremental no tiene una completa base.';
+      if not FileExists(SelectedRun.BackupFilePath) then begin
+         AErrorMessage := 'No existe el archivo de copia l'#243'gica: ' +
+            SelectedRun.BackupFilePath;
          Exit;
       end;
-      FullRun := Default(TBackupRunInfo);
-      for Index := Low(Runs) to High(Runs) do begin
-         if Runs[Index].RunId = SelectedRun.ChainBaseRunId then begin
-            FullRun := Runs[Index];
-            Break;
-         end;
-      end;
-      if (FullRun.RunId <= 0) or (FullRun.BackupLevel <> 0) then begin
-         AErrorMessage :=
-            'No se encontr'#243' la copia completa base de esta incremental.';
+      if TFile.GetSize(SelectedRun.BackupFilePath) = 0 then begin
+         AErrorMessage := 'El archivo de copia l'#243'gica est'#225' vac'#237'o: ' +
+            SelectedRun.BackupFilePath;
          Exit;
       end;
    end
    else begin
-      AErrorMessage := 'Tipo de copia no v'#225'lido.';
-      Exit;
-   end;
+      if SelectedRun.BackupLevel = 0 then begin
+         FullRun := SelectedRun;
+      end
+      else if SelectedRun.BackupLevel = 1 then begin
+         if SelectedRun.ChainBaseRunId <= 0 then begin
+            AErrorMessage := 'La copia incremental no tiene una completa base.';
+            Exit;
+         end;
+         FullRun := Default(TBackupRunInfo);
+         for Index := Low(Runs) to High(Runs) do begin
+            if Runs[Index].RunId = SelectedRun.ChainBaseRunId then begin
+               FullRun := Runs[Index];
+               Break;
+            end;
+         end;
+         if (FullRun.RunId <= 0) or (FullRun.BackupLevel <> 0) or
+            (FullRun.BackupMethod <> bmNBackup) then begin
+            AErrorMessage :=
+               'No se encontr'#243' la copia completa base de esta incremental.';
+            Exit;
+         end;
+      end
+      else begin
+         AErrorMessage := 'Tipo de copia no v'#225'lido.';
+         Exit;
+      end;
 
-   if not FileExists(FullRun.BackupFilePath) then begin
-      AErrorMessage := 'No existe el archivo de copia completa: ' +
-         FullRun.BackupFilePath;
-      Exit;
-   end;
-   if TFile.GetSize(FullRun.BackupFilePath) = 0 then begin
-      AErrorMessage := 'El archivo de copia completa est'#225' vac'#237'o: ' +
-         FullRun.BackupFilePath;
-      Exit;
-   end;
-   if (SelectedRun.RunId <> FullRun.RunId) and
-      (not FileExists(SelectedRun.BackupFilePath)) then begin
-      AErrorMessage := 'No existe el archivo de copia incremental: ' +
-         SelectedRun.BackupFilePath;
-      Exit;
-   end;
-   if (SelectedRun.RunId <> FullRun.RunId) and
-      (TFile.GetSize(SelectedRun.BackupFilePath) = 0) then begin
-      AErrorMessage := 'El archivo de copia incremental est'#225' vac'#237'o: ' +
-         SelectedRun.BackupFilePath;
-      Exit;
+      if not FileExists(FullRun.BackupFilePath) then begin
+         AErrorMessage := 'No existe el archivo de copia completa: ' +
+            FullRun.BackupFilePath;
+         Exit;
+      end;
+      if TFile.GetSize(FullRun.BackupFilePath) = 0 then begin
+         AErrorMessage := 'El archivo de copia completa est'#225' vac'#237'o: ' +
+            FullRun.BackupFilePath;
+         Exit;
+      end;
+      if (SelectedRun.RunId <> FullRun.RunId) and
+         (not FileExists(SelectedRun.BackupFilePath)) then begin
+         AErrorMessage := 'No existe el archivo de copia incremental: ' +
+            SelectedRun.BackupFilePath;
+         Exit;
+      end;
+      if (SelectedRun.RunId <> FullRun.RunId) and
+         (TFile.GetSize(SelectedRun.BackupFilePath) = 0) then begin
+         AErrorMessage := 'El archivo de copia incremental est'#225' vac'#237'o: ' +
+            SelectedRun.BackupFilePath;
+         Exit;
+      end;
    end;
 
    if not NormalizeDirectoryPath(ARestoreDirectory, NormalizedDir) then begin
@@ -242,7 +281,15 @@ begin
    end;
 
    SetLength(APlan.BackupFiles, 0);
-   if SelectedRun.RunId = FullRun.RunId then begin
+   if SelectedRun.BackupMethod = bmGbak then begin
+      SetLength(APlan.BackupFiles, 1);
+      APlan.BackupFiles[0] := SelectedRun.BackupFilePath;
+      APlan.SourceSize := SelectedRun.SourceSize;
+      if APlan.SourceSize <= 0 then begin
+         APlan.SourceSize := TFile.GetSize(SelectedRun.BackupFilePath);
+      end;
+   end
+   else if SelectedRun.RunId = FullRun.RunId then begin
       SetLength(APlan.BackupFiles, 1);
       APlan.BackupFiles[0] := SelectedRun.BackupFilePath;
    end
@@ -254,6 +301,7 @@ begin
 
    APlan.DatabaseId := ADatabaseId;
    APlan.DatabaseName := ADatabaseReference.DisplayName;
+   APlan.BackupMethod := SelectedRun.BackupMethod;
    APlan.SelectedRunId := SelectedRun.RunId;
    APlan.SelectedLevel := SelectedRun.BackupLevel;
    APlan.FullRunId := FullRun.RunId;
@@ -263,15 +311,18 @@ begin
    APlan.RestoredDatabasePath := BuildRestoreDatabasePath(
       ADatabaseReference.DisplayName, ADatabaseReference.DatabasePath,
       NormalizedDir, ADatabaseId, FullRun.RunId, SelectedRun.RunId,
-      SelectedRun.BackupLevel, AStartedAt);
+      SelectedRun.BackupLevel, SelectedRun.BackupMethod, AStartedAt);
    Result := True;
 end;
 
 function ExecuteRestorePlan(const APlan: TRestorePlan;
-   const ANbackupPath: string): TBackupRestoreResult;
+   const ANbackupPath, AGbakPath: string;
+   const ACredential: TFirebirdCredential): TBackupRestoreResult;
 var
    BackupFileSize   : Int64;
    DestinationError : string;
+   GbakRequest      : TGbakRestoreRequest;
+   GbakResult       : TGbakRestoreResult;
    Index            : Integer;
    NBackupResult    : TNBackupRestoreResult;
    RequiredBytes    : Int64;
@@ -279,6 +330,7 @@ begin
    Result := Default(TBackupRestoreResult);
    Result.DatabaseId := APlan.DatabaseId;
    Result.DatabaseName := APlan.DatabaseName;
+   Result.BackupMethod := APlan.BackupMethod;
    Result.SelectedRunId := APlan.SelectedRunId;
    Result.SelectedLevel := APlan.SelectedLevel;
    Result.FullRunId := APlan.FullRunId;
@@ -296,16 +348,29 @@ begin
       Exit;
    end;
 
-   RequiredBytes := 0;
-   for Index := Low(APlan.BackupFiles) to High(APlan.BackupFiles) do begin
-      if not GetLocalFileSize(APlan.BackupFiles[Index], BackupFileSize) or
-         (BackupFileSize <= 0) then begin
-         Result.ErrorMessage :=
-            'No se pudo determinar el tama'#241'o del archivo de copia: ' +
-            APlan.BackupFiles[Index];
-         Exit;
+   if APlan.BackupMethod = bmGbak then begin
+      RequiredBytes := APlan.SourceSize;
+      if RequiredBytes <= 0 then begin
+         if not GetLocalFileSize(APlan.BackupFiles[0], RequiredBytes) or
+            (RequiredBytes <= 0) then begin
+            Result.ErrorMessage :=
+               'No se pudo determinar el tama'#241'o de la base a restaurar.';
+            Exit;
+         end;
       end;
-      Inc(RequiredBytes, BackupFileSize);
+   end
+   else begin
+      RequiredBytes := 0;
+      for Index := Low(APlan.BackupFiles) to High(APlan.BackupFiles) do begin
+         if not GetLocalFileSize(APlan.BackupFiles[Index], BackupFileSize) or
+            (BackupFileSize <= 0) then begin
+            Result.ErrorMessage :=
+               'No se pudo determinar el tama'#241'o del archivo de copia: ' +
+               APlan.BackupFiles[Index];
+            Exit;
+         end;
+         Inc(RequiredBytes, BackupFileSize);
+      end;
    end;
    DestinationError := CheckDestinationReady(APlan.RestoreDirectory,
       RequiredBytes);
@@ -314,14 +379,42 @@ begin
       Exit;
    end;
 
-   NBackupResult := RunNBackupRestore(ANbackupPath, APlan.RestoredDatabasePath,
-      APlan.BackupFiles);
-   Result.StartedAt := NBackupResult.StartedAt;
-   Result.FinishedAt := NBackupResult.FinishedAt;
-   Result.ExitCode := NBackupResult.ExitCode;
-   Result.Success := NBackupResult.Success;
-   Result.ErrorMessage := NBackupResult.ErrorMessage;
-   Result.Diagnostics := BuildNBackupRestoreDiagnostics(NBackupResult);
+   if APlan.BackupMethod = bmGbak then begin
+      if AGbakPath = '' then begin
+         Result.ErrorMessage :=
+            'No se encontr'#243' gbak.exe en la instalaci'#243'n local de Firebird.';
+         Exit;
+      end;
+      GbakRequest := Default(TGbakRestoreRequest);
+      GbakRequest.BackupFilePath := APlan.BackupFiles[0];
+      GbakRequest.RestoredDatabasePath := APlan.RestoredDatabasePath;
+      GbakRequest.AuthType := ACredential.AuthType;
+      GbakRequest.UserName := ACredential.UserName;
+      GbakRequest.Password := ACredential.Password;
+      GbakRequest.PasswordFile := ACredential.PasswordFile;
+      GbakResult := RunGbakRestore(AGbakPath, GbakRequest);
+      Result.StartedAt := GbakResult.StartedAt;
+      Result.FinishedAt := GbakResult.FinishedAt;
+      Result.ExitCode := GbakResult.ExitCode;
+      Result.Success := GbakResult.Success;
+      Result.ErrorMessage := GbakResult.ErrorMessage;
+      Result.Diagnostics := BuildGbakRestoreDiagnostics(GbakResult);
+   end
+   else begin
+      if ANbackupPath = '' then begin
+         Result.ErrorMessage :=
+            'No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.';
+         Exit;
+      end;
+      NBackupResult := RunNBackupRestore(ANbackupPath,
+         APlan.RestoredDatabasePath, APlan.BackupFiles);
+      Result.StartedAt := NBackupResult.StartedAt;
+      Result.FinishedAt := NBackupResult.FinishedAt;
+      Result.ExitCode := NBackupResult.ExitCode;
+      Result.Success := NBackupResult.Success;
+      Result.ErrorMessage := NBackupResult.ErrorMessage;
+      Result.Diagnostics := BuildNBackupRestoreDiagnostics(NBackupResult);
+   end;
 
    if not Result.Success and FileExists(Result.RestoredDatabasePath) then begin
       try
@@ -338,10 +431,68 @@ begin
    end;
 end;
 
+function EstimateRestoreBytes(AConfigurationDatabase: TConfigurationDatabase;
+   ADatabaseId, ARunId: Integer): Int64;
+var
+   BaseRun      : TBackupRunInfo;
+   BaseRunFound : Boolean;
+   Index        : Integer;
+   Run          : TBackupRunInfo;
+   RunFound     : Boolean;
+   Runs         : TBackupRunInfos;
+   Size         : Int64;
+begin
+   Result := 0;
+   BaseRunFound := False;
+   RunFound := False;
+   Run := Default(TBackupRunInfo);
+   BaseRun := Default(TBackupRunInfo);
+   Runs := AConfigurationDatabase.GetSuccessfulBackupRuns(ADatabaseId, True);
+   for Index := Low(Runs) to High(Runs) do begin
+      if Runs[Index].RunId = ARunId then begin
+         Run := Runs[Index];
+         RunFound := True;
+         Break;
+      end;
+   end;
+   if not RunFound then begin
+      Exit;
+   end;
+
+   if Run.BackupMethod = bmGbak then begin
+      Result := Run.SourceSize;
+      if Result <= 0 then begin
+         GetLocalFileSize(Run.BackupFilePath, Result);
+      end;
+      Exit;
+   end;
+
+   if Run.BackupLevel = 0 then begin
+      GetLocalFileSize(Run.BackupFilePath, Result);
+      Exit;
+   end;
+
+   for Index := Low(Runs) to High(Runs) do begin
+      if Runs[Index].RunId = Run.ChainBaseRunId then begin
+         BaseRun := Runs[Index];
+         BaseRunFound := True;
+         Break;
+      end;
+   end;
+   if BaseRunFound then begin
+      GetLocalFileSize(BaseRun.BackupFilePath, Size);
+      Inc(Result, Size);
+   end;
+   GetLocalFileSize(Run.BackupFilePath, Size);
+   Inc(Result, Size);
+end;
+
 function RestoreBackupRun(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId, ARunId: Integer;
    const ARestoreDirectory: string): TBackupRestoreResult;
 var
+   Credential        : TFirebirdCredential;
+   CredentialError   : string;
    DatabaseReference : TDatabaseReference;
    EnvironmentStatus : TFirebirdEnvironmentStatus;
    ErrorMessage      : string;
@@ -364,19 +515,52 @@ begin
    Result.DatabaseName := DatabaseReference.DisplayName;
 
    EnvironmentStatus := DetectFirebirdEnvironment;
-   if (not EnvironmentStatus.NbackupInstalled) or
-      (EnvironmentStatus.NbackupPath = '') then begin
-      Result.ErrorMessage :=
-         'No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.';
-      Exit;
-   end;
-
    if not ResolveRestorePlan(AConfigurationDatabase, DatabaseReference,
       ADatabaseId, ARunId, ARestoreDirectory, Now, Plan, ErrorMessage) then begin
       Result.ErrorMessage := ErrorMessage;
       Exit;
    end;
-   Result := ExecuteRestorePlan(Plan, EnvironmentStatus.NbackupPath);
+
+   Credential := Default(TFirebirdCredential);
+   if Plan.BackupMethod = bmGbak then begin
+      if EnvironmentStatus.ServerState <> fssRunning then begin
+         Result.ErrorMessage :=
+            'El servidor Firebird no est'#225' en ejecuci'#243'n.';
+         Exit;
+      end;
+      if (not EnvironmentStatus.GbakInstalled) or
+         (EnvironmentStatus.GbakPath = '') then begin
+         Result.ErrorMessage :=
+            'No se encontr'#243' gbak.exe en la instalaci'#243'n local de Firebird.';
+         Exit;
+      end;
+      if not LoadFirebirdCredential(ADatabaseId, Credential,
+         CredentialError) then begin
+         if CredentialError <> '' then begin
+            Result.ErrorMessage := CredentialError;
+         end
+         else begin
+            Result.ErrorMessage := 'No hay credenciales guardadas.';
+         end;
+         Exit;
+      end;
+      if not ValidateFirebirdCredential(Credential, CredentialError) then begin
+         Result.ErrorMessage := CredentialError;
+         Exit;
+      end;
+      Result := ExecuteRestorePlan(Plan, '', EnvironmentStatus.GbakPath,
+         Credential);
+   end
+   else begin
+      if (not EnvironmentStatus.NbackupInstalled) or
+         (EnvironmentStatus.NbackupPath = '') then begin
+         Result.ErrorMessage :=
+            'No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.';
+         Exit;
+      end;
+      Result := ExecuteRestorePlan(Plan, EnvironmentStatus.NbackupPath, '',
+         Credential);
+   end;
 end;
 
 function CreateVerificationDirectory(ADatabaseId: Integer;
@@ -447,7 +631,11 @@ var
    Index : Integer;
 begin
    Result := '';
-   if APlan.SelectedLevel = 0 then begin
+   if APlan.BackupMethod = bmGbak then begin
+      AppendDetailLine(Result, 'Copia l'#243'gica: ' +
+         FormatDateTime('dd/mm/yyyy hh:nn', APlan.SelectedStartedAt) + '.');
+   end
+   else if APlan.SelectedLevel = 0 then begin
       AppendDetailLine(Result, 'Copia completa: ' +
          FormatDateTime('dd/mm/yyyy hh:nn', APlan.SelectedStartedAt) + '.');
    end
@@ -473,9 +661,15 @@ var
 begin
    DetailText := VerificationPlanDetail(APlan);
    if AWork.Success then begin
-      MessageText := 'Verificaci'#243'n de restauraci'#243'n correcta: copia ' +
-         'completa' +
-         IfThen(APlan.SelectedLevel <> 0, ' e incremental', '') + '.';
+      if APlan.BackupMethod = bmGbak then begin
+         MessageText :=
+            'Verificaci'#243'n de restauraci'#243'n correcta: copia l'#243'gica.';
+      end
+      else begin
+         MessageText := 'Verificaci'#243'n de restauraci'#243'n correcta: copia ' +
+            'completa' +
+            IfThen(APlan.SelectedLevel <> 0, ' e incremental', '') + '.';
+      end;
       AppendDetailLine(DetailText,
          'Se comprob'#243' que la base restaurada se abre con isql y que ' +
          'cada tabla de usuario se puede consultar.');
@@ -495,7 +689,13 @@ begin
       end;
    end
    else begin
-      MessageText := 'La verificaci'#243'n de restauraci'#243'n ha fallado.';
+      if APlan.BackupMethod = bmGbak then begin
+         MessageText :=
+            'La verificaci'#243'n de la copia l'#243'gica ha fallado.';
+      end
+      else begin
+         MessageText := 'La verificaci'#243'n de restauraci'#243'n ha fallado.';
+      end;
       Severity := CActivitySeverityError;
       if AWork.ErrorMessage <> '' then begin
          AppendDetailLine(DetailText, 'Error: ' + AWork.ErrorMessage);
@@ -584,21 +784,52 @@ procedure TBackupVerificationScheduler.StartVerification(
 var
    ActiveRuns       : TBackupRunInfos;
    AllRuns          : TBackupRunInfos;
-   Callback         : TThreadProcedure;
-   CheckResult      : TFirebirdConnectionCheckResult;
-   CleanupOK        : Boolean;
    Credential       : TFirebirdCredential;
    CredentialError  : string;
    EnvironmentStatus: TFirebirdEnvironmentStatus;
-   ErrorMessage     : string;
+   GbakPath         : string;
+   HaveLogical      : Boolean;
+   HavePhysical     : Boolean;
+   Index            : Integer;
    IsqlPath         : string;
+   LatestLogical    : TBackupRunInfo;
+   LatestPhysical   : TBackupRunInfo;
    NbackupPath      : string;
-   PreparationError : string;
-   Plan             : TRestorePlan;
-   SelectedRun      : TBackupRunInfo;
-   TempDirectory    : string;
+   Outcomes         : TArray<TVerificationOutcome>;
+   TaskCount        : Integer;
+   Tasks            : TArray<TVerificationTask>;
    Thread           : TThread;
-   Work             : TVerificationWork;
+
+   procedure AddTask(const ARun: TBackupRunInfo);
+   var
+      ErrorMessage : string;
+      Plan         : TRestorePlan;
+      TempDirectory: string;
+   begin
+      TempDirectory := CreateVerificationDirectory(
+         ADatabaseReference.DatabaseId, ErrorMessage);
+      if TempDirectory = '' then begin
+         LogWarning(ADatabaseReference,
+            'no se pudo crear la carpeta temporal de verificaci'#243'n' +
+            IfThen(ErrorMessage <> '', ': ' + ErrorMessage, '.'));
+         Exit;
+      end;
+      if not ResolveRestorePlan(FConfigurationDatabase, ADatabaseReference,
+         ADatabaseReference.DatabaseId, ARun.RunId, TempDirectory, Now,
+         Plan, ErrorMessage) then begin
+         CleanupDirectory(TempDirectory);
+         LogWarning(ADatabaseReference,
+            'no se pudo preparar la restauraci'#243'n: ' + ErrorMessage);
+         Exit;
+      end;
+      SetLength(Tasks, TaskCount + 1);
+      Tasks[TaskCount].Plan := Plan;
+      Tasks[TaskCount].EstimatedBytes := EstimateRestoreBytes(
+         FConfigurationDatabase, ADatabaseReference.DatabaseId, ARun.RunId);
+      Tasks[TaskCount].TempDirectory := TempDirectory;
+      Inc(TaskCount);
+   end;
+
 begin
    AllRuns := FConfigurationDatabase.GetSuccessfulBackupRuns(
       ADatabaseReference.DatabaseId, True);
@@ -608,6 +839,26 @@ begin
    ActiveRuns := FConfigurationDatabase.GetSuccessfulBackupRuns(
       ADatabaseReference.DatabaseId, False);
    if Length(ActiveRuns) = 0 then begin
+      LogWarning(ADatabaseReference,
+         'no hay copias correctas activas para verificar.');
+      Exit;
+   end;
+
+   HavePhysical := False;
+   HaveLogical := False;
+   LatestPhysical := Default(TBackupRunInfo);
+   LatestLogical := Default(TBackupRunInfo);
+   for Index := Low(ActiveRuns) to High(ActiveRuns) do begin
+      if ActiveRuns[Index].BackupMethod = bmNBackup then begin
+         LatestPhysical := ActiveRuns[Index];
+         HavePhysical := True;
+      end
+      else begin
+         LatestLogical := ActiveRuns[Index];
+         HaveLogical := True;
+      end;
+   end;
+   if (not HavePhysical) and (not HaveLogical) then begin
       LogWarning(ADatabaseReference,
          'no hay copias correctas activas para verificar.');
       Exit;
@@ -639,66 +890,107 @@ begin
       LogWarning(ADatabaseReference, 'no se encontr'#243' isql.exe.');
       Exit;
    end;
-   if (not EnvironmentStatus.NbackupInstalled) or
-      (EnvironmentStatus.NbackupPath = '') then begin
+   if HavePhysical and
+      ((not EnvironmentStatus.NbackupInstalled) or
+       (EnvironmentStatus.NbackupPath = '')) then begin
       LogWarning(ADatabaseReference, 'no se encontr'#243' nbackup.exe.');
+      HavePhysical := False;
+   end;
+   if HaveLogical and
+      ((not EnvironmentStatus.GbakInstalled) or
+       (EnvironmentStatus.GbakPath = '')) then begin
+      LogWarning(ADatabaseReference, 'no se encontr'#243' gbak.exe.');
+      HaveLogical := False;
+   end;
+   if (not HavePhysical) and (not HaveLogical) then begin
       Exit;
    end;
 
-   TempDirectory := CreateVerificationDirectory(
-      ADatabaseReference.DatabaseId, PreparationError);
-   if TempDirectory = '' then begin
-      LogWarning(ADatabaseReference,
-         'no se pudo crear la carpeta temporal de verificaci'#243'n' +
-         IfThen(PreparationError <> '', ': ' + PreparationError, '.'));
-      Exit;
+   SetLength(Tasks, 0);
+   TaskCount := 0;
+   if HavePhysical then begin
+      AddTask(LatestPhysical);
    end;
-
-   SelectedRun := ActiveRuns[High(ActiveRuns)];
-   if not ResolveRestorePlan(FConfigurationDatabase, ADatabaseReference,
-      ADatabaseReference.DatabaseId, SelectedRun.RunId, TempDirectory, Now,
-      Plan, ErrorMessage) then begin
-      CleanupDirectory(TempDirectory);
-      LogWarning(ADatabaseReference,
-         'no se pudo preparar la restauraci'#243'n: ' + ErrorMessage);
+   if HaveLogical then begin
+      AddTask(LatestLogical);
+   end;
+   if TaskCount = 0 then begin
       Exit;
    end;
 
    IsqlPath := EnvironmentStatus.IsqlPath;
    NbackupPath := EnvironmentStatus.NbackupPath;
+   GbakPath := EnvironmentStatus.GbakPath;
+   SetLength(Outcomes, TaskCount);
    FRunning := True;
    try
       Thread := TThread.CreateAnonymousThread(
          procedure
+         var
+            Callback    : TThreadProcedure;
+            CheckResult : TFirebirdConnectionCheckResult;
+            CleanupOK   : Boolean;
+            I           : Integer;
+            OperationStarted: Boolean;
+            Work        : TVerificationWork;
          begin
-            Work := Default(TVerificationWork);
-            try
-               Work.Restore := ExecuteRestorePlan(Plan, NbackupPath);
-               if Work.Restore.Success then begin
-                  CheckResult := CheckRestoredDatabase(IsqlPath,
-                     Work.Restore.RestoredDatabasePath, Credential);
-                  Work.Success := CheckResult.Success;
-                  Work.ValidationOutput := CheckResult.Output;
-                  Work.ErrorMessage := CheckResult.ErrorMessage;
-               end
-               else begin
-                  Work.Success := False;
-                  Work.ErrorMessage := Work.Restore.ErrorMessage;
-               end;
-            except
-               on E: Exception do begin
-                  Work.Success := False;
-                  Work.ErrorMessage := E.Message;
+            for I := 0 to TaskCount - 1 do begin
+               Work := Default(TVerificationWork);
+               OperationStarted := TryBeginRestore(
+                  ADatabaseReference.DatabaseId,
+                  Tasks[I].Plan.BackupMethod,
+                  ADatabaseReference.DisplayName,
+                  Tasks[I].EstimatedBytes, bokVerificationRestore);
+               try
+                  if OperationStarted then begin
+                     try
+                        Work.Restore := ExecuteRestorePlan(Tasks[I].Plan,
+                           NbackupPath, GbakPath, Credential);
+                        if Work.Restore.Success then begin
+                           CheckResult := CheckRestoredDatabase(IsqlPath,
+                              Work.Restore.RestoredDatabasePath, Credential);
+                           Work.Success := CheckResult.Success;
+                           Work.ValidationOutput := CheckResult.Output;
+                           Work.ErrorMessage := CheckResult.ErrorMessage;
+                        end
+                        else begin
+                           Work.Success := False;
+                           Work.ErrorMessage := Work.Restore.ErrorMessage;
+                        end;
+                     except
+                        on E: Exception do begin
+                           Work.Success := False;
+                           Work.ErrorMessage := E.Message;
+                        end;
+                     end;
+                  end
+                  else begin
+                     Work.Success := False;
+                     Work.ErrorMessage :=
+                        'Ya hay una operaci'#243'n en curso para esta base de datos.';
+                  end;
+                  CleanupOK := CleanupDirectory(Tasks[I].TempDirectory);
+                  Work.CleanupFailed := not CleanupOK;
+                  Outcomes[I].Plan := Tasks[I].Plan;
+                  Outcomes[I].Work := Work;
+                  Outcomes[I].TempDirectory := Tasks[I].TempDirectory;
+               finally
+                  if OperationStarted then begin
+                     EndBackup(ADatabaseReference.DatabaseId);
+                  end;
                end;
             end;
-            CleanupOK := CleanupDirectory(TempDirectory);
-            Work.CleanupFailed := not CleanupOK;
             Callback :=
                procedure
+               var
+                  K : Integer;
                begin
                   FRunning := False;
-                  LogVerificationResult(FConfigurationDatabase,
-                     ADatabaseReference, Plan, Work, TempDirectory);
+                  for K := 0 to High(Outcomes) do begin
+                     LogVerificationResult(FConfigurationDatabase,
+                        ADatabaseReference, Outcomes[K].Plan,
+                        Outcomes[K].Work, Outcomes[K].TempDirectory);
+                  end;
                end;
             TThread.Queue(nil, Callback);
          end);
@@ -706,11 +998,12 @@ begin
    except
       on E: Exception do begin
          FRunning := False;
-         CleanupDirectory(TempDirectory);
+         for Index := 0 to TaskCount - 1 do begin
+            CleanupDirectory(Tasks[Index].TempDirectory);
+         end;
          LogWarning(ADatabaseReference,
             'no se pudo iniciar la verificaci'#243'n: ' + E.Message);
       end;
    end;
 end;
-
 end.
