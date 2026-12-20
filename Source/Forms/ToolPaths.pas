@@ -45,6 +45,7 @@ implementation
 
 uses
   FirebirdServerDetection,
+  Localization,
   System.SysUtils,
   Winapi.Windows;
 
@@ -69,9 +70,9 @@ begin
       FConfigurationDatabase.SaveToolPaths(Settings);
    except
       on E: Exception do begin
-         MessageBox(Handle,
-            PChar('No se pudo guardar la configuraci'#243'n de rutas.' +
-               sLineBreak + sLineBreak + E.Message),
+          MessageBox(Handle,
+             PChar(Localize('No se pudo guardar la configuraci'#243'n de rutas.') +
+                sLineBreak + sLineBreak + E.Message),
             CFirebirdBackupsCaption, MB_OK or MB_ICONERROR);
          Exit;
       end;
@@ -82,7 +83,7 @@ end;
 procedure TToolPathsForm.BrowseForPath(AEdit: TEdit;
    const ATitle: string);
 begin
-   ToolPathDialog.Title := ATitle;
+   ToolPathDialog.Title := Localize(ATitle);
    ToolPathDialog.FileName := Trim(AEdit.Text);
    if ToolPathDialog.Execute then begin
       AEdit.Text := ToolPathDialog.FileName;
@@ -109,6 +110,7 @@ var
    Environment : TFirebirdEnvironmentStatus;
    Settings    : TToolPathSettings;
 begin
+   LocalizeForm(Self);
    FConfigurationDatabase := AConfigurationDatabase;
    Environment := DetectFirebirdEnvironment;
    FAutoGbakPath := Environment.GbakPath;

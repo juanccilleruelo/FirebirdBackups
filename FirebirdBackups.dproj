@@ -99,6 +99,8 @@
         <DCCReference Include="Source\Backup\BackupRestore.pas"/>
         <DCCReference Include="Source\Backup\BackupScheduler.pas"/>
         <DCCReference Include="Source\Data\ConfigurationDatabase.pas"/>
+        <DCCReference Include="Source\Localization.pas"/>
+        <DCCReference Include="Source\LocalizationData.pas"/>
         <DCCReference Include="Source\Forms\ActivityLog.pas">
             <Form>ActivityLogForm</Form>
         </DCCReference>

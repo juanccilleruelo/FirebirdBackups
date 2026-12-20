@@ -32,6 +32,7 @@ type
 implementation
 
 uses
+   Localization,
    System.UITypes,
    Vcl.Dialogs,
    Winapi.ShellAPI,
@@ -66,7 +67,7 @@ end;
 procedure TAboutForm.OpenUrl(const AUrl: string);
 begin
    if ShellExecute(Handle, 'open', PChar(AUrl), nil, nil, SW_SHOWNORMAL) <= 32 then begin
-      MessageDlg('Could not open the link.', mtError, [mbOK], 0);
+      MessageDlg(Localize('No se pudo abrir el enlace.'), mtError, [mbOK], 0);
    end;
 end;
 

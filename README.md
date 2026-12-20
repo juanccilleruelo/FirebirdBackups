@@ -15,6 +15,10 @@ espacio libre, y aplica timeouts a `nbackup`, `gbak` e `isql`.
 
 El plan inicial está disponible en [PLAN.md](PLAN.md) y las reglas de trabajo específicas del producto en [`.agents/skills/firebird-backup-manager/SKILL.md`](.agents/skills/firebird-backup-manager/SKILL.md).
 
+## Idioma de la interfaz
+
+La aplicación detecta al iniciar el idioma de la interfaz de usuario de Windows. Si el idioma principal es español, cualquiera de sus variantes, los formularios, las notificaciones y los mensajes se muestran en español. En cualquier otro caso se muestran en inglés. Los mensajes guardados en el registro de actividad se presentan traducidos al idioma activo.
+
 ## Alcance del MVP
 
 - Registrar varias bases Firebird mediante ruta `.fdb` o alias, junto con sus credenciales seguras.

@@ -28,6 +28,8 @@ uses
    BackupRestore in 'Source\Backup\BackupRestore.pas',
    BackupScheduler in 'Source\Backup\BackupScheduler.pas',
    ConfigurationDatabase in 'Source\Data\ConfigurationDatabase.pas',
+   Localization in 'Source\Localization.pas',
+   LocalizationData in 'Source\LocalizationData.pas',
    ActivityLog in 'Source\Forms\ActivityLog.pas' {ActivityLogForm},
    About in 'Source\Forms\About.pas' {AboutForm},
    Credentials in 'Source\Forms\Credentials.pas' {CredentialsForm},
@@ -49,6 +51,7 @@ var
    GuiMutex             : THandle;
 
 begin
+   InitializeLanguage;
    if FindCmdLineSwitch('service', ['-', '/'], True) then begin
       if not RunBackupService then begin
          ExitCode := 1;
@@ -79,6 +82,7 @@ begin
    end;
 
    Application.Initialize;
+   InstallFormLocalization;
    Application.MainFormOnTaskbar := True;
    Application.Title := 'FirebirdBackups';
    ConfigurationDatabase := TConfigurationDatabase.Create;

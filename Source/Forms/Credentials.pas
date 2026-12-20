@@ -62,6 +62,7 @@ implementation
 
 uses
    FirebirdServerDetection,
+   Localization,
    NBackupExecutor,
    System.IOUtils,
    System.SysUtils,
@@ -75,16 +76,20 @@ const
 procedure TCredentialsForm.Initialize(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId: Integer; const ADatabaseName, ADatabasePath: string);
 begin
+   LocalizeForm(Self);
    FConfigurationDatabase := AConfigurationDatabase;
    FDatabaseId := ADatabaseId;
    FDatabaseName := ADatabaseName;
    FDatabasePath := ADatabasePath;
-   DatabaseLabel.Caption := 'Base de datos: ' + FDatabaseName;
+   DatabaseLabel.Caption := Localize('Base de datos: ') + FDatabaseName;
 
    AuthTypeCombo.Items.Clear;
-   AuthTypeCombo.Items.Add('Servidor (usuario y contrase'#241'a)');
-   AuthTypeCombo.Items.Add('Fichero (contrase'#241'a en archivo)');
-   AuthTypeCombo.Items.Add('Windows (autenticaci'#243'n integrada)');
+   AuthTypeCombo.Items.Add(
+      Localize('Servidor (usuario y contrase'#241'a)'));
+   AuthTypeCombo.Items.Add(
+      Localize('Fichero (contrase'#241'a en archivo)'));
+   AuthTypeCombo.Items.Add(
+      Localize('Windows (autenticaci'#243'n integrada)'));
    AuthTypeCombo.ItemIndex := 0;
    LoadCredential;
 end;
@@ -153,7 +158,7 @@ procedure TCredentialsForm.ShowStatusMessage(const AMessage: string;
    AColor: TColor);
 begin
    InfoLabel.Visible := False;
-   ConnectionStatusLabel.Caption := AMessage;
+   ConnectionStatusLabel.Caption := Localize(AMessage);
    ConnectionStatusLabel.Font.Color := AColor;
    ConnectionStatusLabel.Visible := True;
 end;
@@ -234,7 +239,7 @@ end;
 procedure TCredentialsForm.DeleteButtonClick(Sender: TObject);
 begin
    if MessageBox(Handle,
-      PChar(#191'Eliminar las credenciales guardadas para esta base de datos?'),
+      PChar(Localize(#191'Eliminar las credenciales guardadas para esta base de datos?')),
       CFirebirdBackupsCaption,
       MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
       Exit;
@@ -242,7 +247,7 @@ begin
 
    if not DeleteFirebirdCredential(FDatabaseId) then begin
       MessageBox(Handle,
-         PChar('No se pudieron eliminar las credenciales guardadas.'),
+         PChar(Localize('No se pudieron eliminar las credenciales guardadas.')),
          CFirebirdBackupsCaption, MB_OK or MB_ICONERROR);
       Exit;
    end;
@@ -325,8 +330,9 @@ begin
       end;
    except
       on E: Exception do begin
-         ConnectionStatusLabel.Caption := ConnectionStatusLabel.Caption +
-            sLineBreak + 'No se pudo registrar la comprobaci'#243'n: ' + E.Message;
+         ConnectionStatusLabel.Caption :=
+            Localize(ConnectionStatusLabel.Caption) + sLineBreak +
+            Localize('No se pudo registrar la comprobaci'#243'n: ') + E.Message;
       end;
    end;
 end;
@@ -357,11 +363,11 @@ procedure TCredentialsForm.SetPasswordVisible(AVisible: Boolean);
 begin
    if AVisible then begin
       PasswordEdit.PasswordChar := #0;
-      ShowPasswordButton.Caption := 'Ocultar';
+      ShowPasswordButton.Caption := Localize('Ocultar');
    end
    else begin
       PasswordEdit.PasswordChar := '*';
-      ShowPasswordButton.Caption := 'Mostrar';
+      ShowPasswordButton.Caption := Localize('Mostrar');
    end;
 end;
 
@@ -393,17 +399,17 @@ begin
    case AuthType of
       fatServer:
          InfoLabel.Caption :=
-            'Las credenciales se guardan en el Administrador de credenciales ' +
-            'de Windows.';
+            Localize('Las credenciales se guardan en el Administrador de credenciales ' +
+               'de Windows.');
       fatFile:
          InfoLabel.Caption :=
-            'Indique el usuario de Firebird y un archivo que contenga la ' +
-            'contrase'#241'a en su primera l'#237'nea. La contrase'#241'a no se guarda ' +
-            'en esta aplicaci'#243'n.';
+            Localize('Indique el usuario de Firebird y un archivo que contenga la ' +
+               'contrase'#241'a en su primera l'#237'nea. La contrase'#241'a no se guarda ' +
+               'en esta aplicaci'#243'n.');
       fatWindows:
          InfoLabel.Caption :=
-            'Se usar'#225' la cuenta de Windows actual (Win_Sspi). El servidor ' +
-            'debe permitir la autenticaci'#243'n de Windows.';
+            Localize('Se usar'#225' la cuenta de Windows actual (Win_Sspi). El servidor ' +
+               'debe permitir la autenticaci'#243'n de Windows.');
    end;
 end;
 

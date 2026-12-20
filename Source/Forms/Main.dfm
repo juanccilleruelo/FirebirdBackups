@@ -96,7 +96,7 @@ object MainForm: TMainForm
       Height = 23
       Panels = <>
       SimplePanel = True
-      SimpleText = 'No databases registered'
+    SimpleText = 'No hay bases de datos registradas'
     end
   end
   object WorkspacePanel: TPanel
@@ -667,7 +667,7 @@ object MainForm: TMainForm
     Height = 23
     Panels = <>
     SimplePanel = True
-    SimpleText = 'Ready'
+    SimpleText = 'Listo'
   end
   object SchedulerTimer: TTimer
     Enabled = False
@@ -735,11 +735,11 @@ object MainForm: TMainForm
     FavoriteLinks = <>
     FileTypes = <
       item
-        DisplayName = 'Firebird databases (*.fdb)'
+        DisplayName = 'Bases de datos Firebird (*.fdb)'
         FileMask = '*.fdb'
       end>
     Options = [fdoStrictFileTypes, fdoForceFileSystem, fdoPathMustExist, fdoFileMustExist]
-    Title = 'Select Firebird database'
+    Title = 'Seleccionar base de datos de Firebird'
     Left = 144
     Top = 40
   end

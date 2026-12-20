@@ -26,6 +26,7 @@ implementation
 
 uses
   BackupService,
+  Localization,
   System.SysUtils,
   Winapi.Windows;
 
@@ -45,7 +46,7 @@ begin
    except
       on E: Exception do begin
          MessageBox(Handle,
-            PChar('No se pudo guardar la configuraci'#243'n del servicio.' +
+            PChar(Localize('No se pudo guardar la configuraci'#243'n del servicio.') +
                sLineBreak + sLineBreak + E.Message),
             'FirebirdBackups', MB_OK or MB_ICONERROR);
          Exit;
@@ -60,11 +61,13 @@ var
    Settings : TServiceSettings;
    Status   : TBackupServiceStatus;
 begin
+   LocalizeForm(Self);
    FConfigurationDatabase := AConfigurationDatabase;
    Settings := FConfigurationDatabase.GetServiceSettings;
    ServiceCheckBox.Checked := Settings.Enabled;
    Status := QueryBackupService;
-   StatusLabel.Caption := 'Estado actual: ' + ServiceStateText(Status);
+   StatusLabel.Caption := Localize('Estado actual: ') +
+      ServiceStateText(Status);
 end;
 
 end.

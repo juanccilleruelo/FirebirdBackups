@@ -41,6 +41,7 @@ uses
   BackupRestore,
   ConfigurationDatabase,
   FirebirdCredentials,
+  Localization,
   Winapi.Windows,
   Winapi.WinSvc,
   Winapi.ShellAPI;
@@ -127,19 +128,19 @@ end;
 function ServiceStateText(const AStatus: TBackupServiceStatus): string;
 begin
    if not AStatus.Installed then begin
-      Result := 'No instalado';
+      Result := Localize('No instalado');
       Exit;
    end;
    case AStatus.State of
-      bssStopped: Result := 'Detenido';
-      bssStartPending: Result := 'Inici'#225'ndose';
-      bssStopPending: Result := 'Deteni'#233'ndose';
-      bssRunning: Result := 'En ejecuci'#243'n';
-      bssPaused: Result := 'Pausado';
-      bssContinuePending: Result := 'Reanud'#225'ndose';
-      bssPausePending: Result := 'Paus'#225'ndose';
+      bssStopped: Result := Localize('Detenido');
+      bssStartPending: Result := Localize('Inici'#225'ndose');
+      bssStopPending: Result := Localize('Deteni'#233'ndose');
+      bssRunning: Result := Localize('En ejecuci'#243'n');
+      bssPaused: Result := Localize('Pausado');
+      bssContinuePending: Result := Localize('Reanud'#225'ndose');
+      bssPausePending: Result := Localize('Paus'#225'ndose');
    else
-      Result := 'Estado desconocido';
+      Result := Localize('Estado desconocido');
    end;
 end;
 
@@ -167,8 +168,10 @@ end;
 function SetServiceDescription(AService: SC_HANDLE): Boolean;
 var
    Description : SERVICE_DESCRIPTIONW;
+   Text        : string;
 begin
-   Description.lpDescription := PWideChar(CBackupServiceDescription);
+   Text := Localize(CBackupServiceDescription);
+   Description.lpDescription := PWideChar(Text);
    Result := ChangeServiceConfig2W(AService, SERVICE_CONFIG_DESCRIPTION,
       @Description);
 end;
@@ -391,7 +394,7 @@ end;
 
 function ShowServiceError(const AMessage: string): Boolean;
 begin
-   MessageBox(0, PChar(AMessage), PChar('FirebirdBackups'),
+   MessageBox(0, PChar(Localize(AMessage)), PChar('FirebirdBackups'),
       MB_OK or MB_ICONERROR);
    Result := False;
 end;

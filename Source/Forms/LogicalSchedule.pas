@@ -88,6 +88,7 @@ uses
    ExternalTool,
    FirebirdServerDetection,
    GbakExecutor,
+   Localization,
    System.Classes,
    System.IOUtils,
    System.SysUtils,
@@ -155,7 +156,7 @@ var
 begin
    DirectoryDialog := TFileOpenDialog.Create(Self);
    try
-      DirectoryDialog.Title := 'Seleccionar directorio de destino';
+      DirectoryDialog.Title := Localize('Seleccionar directorio de destino');
       DirectoryDialog.Options := [fdoPickFolders, fdoPathMustExist,
          fdoForceFileSystem];
       CurrentDirectory := Trim(DestinationEdit.Text);
@@ -319,7 +320,7 @@ begin
    SetBackupRunning(True);
    FCompletionUntil := 0;
    FProgressCaptionShown := False;
-   StatusLabel.Caption := 'Ejecutando copia l'#243'gica...';
+   StatusLabel.Caption := Localize('Ejecutando copia l'#243'gica...');
 
    JobDatabaseId := FDatabaseId;
    JobDatabaseName := FDatabaseName;
@@ -428,12 +429,12 @@ begin
                            FProgressCaptionShown := False;
                            BackupProgressBar.Position := 100;
                            BackupProgressBar.Visible := True;
-                           StatusLabel.Caption := 'Copia l'#243'gica completada';
+   StatusLabel.Caption := Localize('Copia l'#243'gica completada');
                         end
                         else begin
                            FCompletionUntil := 0;
                            StatusLabel.Caption :=
-                              'La copia l'#243'gica ha fallado.';
+                              Localize('La copia l'#243'gica ha fallado.');
                            FailureText :=
                               'No se pudo realizar la copia l'#243'gica.';
                            if DiagnosticText <> '' then begin
@@ -481,6 +482,7 @@ procedure TLogicalScheduleForm.Initialize(
    AConfigurationDatabase: TConfigurationDatabase;
    const ADatabaseReference: TDatabaseReference);
 begin
+   LocalizeForm(Self);
    FConfigurationDatabase := AConfigurationDatabase;
    FDatabaseId := ADatabaseReference.DatabaseId;
    FDatabaseName := ADatabaseReference.DisplayName;
@@ -489,12 +491,12 @@ begin
    FCompletionUntil := 0;
    FProgressCaptionShown := False;
 
-   DatabaseLabel.Caption := 'Base de datos: ' + FDatabaseName;
+   DatabaseLabel.Caption := Localize('Base de datos: ') + FDatabaseName;
    DatabasePathLabel.Caption := FDatabasePath;
    PopulateScheduleControls;
    LoadSchedule;
    UpdateCredentialsStatus;
-   StatusLabel.Caption := 'Listo';
+   StatusLabel.Caption := Localize('Listo');
    ProgressTimer.Enabled := True;
    UpdateBackupProgress;
 end;
@@ -551,7 +553,7 @@ begin
    except
       on E: Exception do begin
          StatusLabel.Caption :=
-            'No se pudo registrar el intento: ' + E.Message;
+            Localize('No se pudo registrar el intento: ') + E.Message;
       end;
    end;
 end;
@@ -562,7 +564,7 @@ begin
    if FBackupRunning then begin
       CanClose := False;
       MessageBox(Handle,
-         PChar('Espere a que termine la copia l'#243'gica en curso.'),
+         PChar(Localize('Espere a que termine la copia l'#243'gica en curso.')),
          CFirebirdBackupsCaption, MB_OK or MB_ICONINFORMATION);
    end;
 end;
@@ -572,13 +574,13 @@ var
    Day : Integer;
 begin
    WeekdayCombo.Items.Clear;
-   WeekdayCombo.Items.Add('Lunes');
-   WeekdayCombo.Items.Add('Martes');
-   WeekdayCombo.Items.Add('Mi'#233'rcoles');
-   WeekdayCombo.Items.Add('Jueves');
-   WeekdayCombo.Items.Add('Viernes');
-   WeekdayCombo.Items.Add('S'#225'bado');
-   WeekdayCombo.Items.Add('Domingo');
+   WeekdayCombo.Items.Add(Localize('Lunes'));
+   WeekdayCombo.Items.Add(Localize('Martes'));
+   WeekdayCombo.Items.Add(Localize('Mi'#233'rcoles'));
+   WeekdayCombo.Items.Add(Localize('Jueves'));
+   WeekdayCombo.Items.Add(Localize('Viernes'));
+   WeekdayCombo.Items.Add(Localize('S'#225'bado'));
+   WeekdayCombo.Items.Add(Localize('Domingo'));
    DayOfMonthCombo.Items.Clear;
    for Day := 1 to 31 do begin
       DayOfMonthCombo.Items.Add(IntToStr(Day));
@@ -653,14 +655,14 @@ begin
       if Preview.ChainsSelected > 0 then begin
          MessageText := BuildRetentionChangeWarning(Preview,
             Schedule.LogicalRetention, Retention, bmGbak, Destination);
-         if MessageBox(Handle, PChar(MessageText), CFirebirdBackupsCaption,
+          if MessageBox(Handle, PChar(Localize(MessageText)), CFirebirdBackupsCaption,
             MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) <> IDYES then begin
             Exit;
          end;
          if MessageBox(Handle,
-            PChar(#191'Desea continuar y aplicar la nueva retenci'#243'n ahora?' +
+            PChar(Localize(#191'Desea continuar y aplicar la nueva retenci'#243'n ahora?' +
                sLineBreak + sLineBreak +
-               'Las copias indicadas se eliminar'#225'n definitivamente.'),
+               'Las copias indicadas se eliminar'#225'n definitivamente.')),
             CFirebirdBackupsCaption,
             MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) <> IDYES then begin
             Exit;
@@ -740,7 +742,7 @@ end;
 
 procedure TLogicalScheduleForm.ShowError(const AMessage: string);
 begin
-   MessageBox(Handle, PChar(AMessage), CFirebirdBackupsCaption,
+   MessageBox(Handle, PChar(Localize(AMessage)), CFirebirdBackupsCaption,
       MB_OK or MB_ICONERROR);
 end;
 
@@ -758,24 +760,24 @@ begin
       BackupProgressBar.Position := Progress.Percent;
       BackupProgressBar.Visible := True;
       if (not FBackupRunning) and (not FProgressCaptionShown) then begin
-         StatusLabel.Caption := 'Copia l'#243'gica en curso...';
+   StatusLabel.Caption := Localize('Copia l'#243'gica en curso...');
          FProgressCaptionShown := True;
       end;
    end
    else if (FCompletionUntil > 0) and (Now < FCompletionUntil) then begin
       BackupProgressBar.Position := 100;
       BackupProgressBar.Visible := True;
-      StatusLabel.Caption := 'Copia l'#243'gica completada';
+   StatusLabel.Caption := Localize('Copia l'#243'gica completada');
    end
    else begin
       if FCompletionUntil > 0 then begin
          FCompletionUntil := 0;
-         StatusLabel.Caption := 'Listo';
+   StatusLabel.Caption := Localize('Listo');
       end;
       BackupProgressBar.Visible := False;
       BackupProgressBar.Position := 0;
       if FProgressCaptionShown then begin
-         StatusLabel.Caption := 'Listo';
+   StatusLabel.Caption := Localize('Listo');
          FProgressCaptionShown := False;
       end;
    end;
@@ -790,21 +792,22 @@ begin
       case Credential.AuthType of
          fatServer:
             CredentialsStatusLabel.Caption :=
-               'Servidor: ' + Credential.UserName;
+               Localize('Servidor: ') + Credential.UserName;
          fatFile:
             CredentialsStatusLabel.Caption :=
-               'Fichero: ' + Credential.UserName;
+               Localize('Fichero: ') + Credential.UserName;
          fatWindows:
             CredentialsStatusLabel.Caption :=
-               'Windows: ' + Credential.UserName;
+               Localize('Windows: ') + Credential.UserName;
       end;
    end
    else if ErrorMessage <> '' then begin
       CredentialsStatusLabel.Caption :=
-         'No se pudieron leer las credenciales';
+         Localize('No se pudieron leer las credenciales');
    end
    else begin
-      CredentialsStatusLabel.Caption := 'Sin credenciales guardadas';
+      CredentialsStatusLabel.Caption :=
+         Localize('Sin credenciales guardadas');
    end;
 end;
 

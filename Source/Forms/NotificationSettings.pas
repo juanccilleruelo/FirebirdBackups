@@ -50,6 +50,9 @@ type
 
 implementation
 
+uses
+  Localization;
+
 {$R *.dfm}
 
 procedure TNotificationSettingsForm.AcceptButtonClick(Sender: TObject);
@@ -59,8 +62,8 @@ begin
    if (not TryStrToInt(Trim(MaxAgeDaysEdit.Text), MaxAgeDays)) or
       (MaxAgeDays < 1) or (MaxAgeDays > 365) then begin
       MessageBox(Handle,
-         PChar('La antig'#252'edad m'#225'xima debe ser un n'#250'mero de ' +
-            'd'#237'as entre 1 y 365.'),
+         PChar(Localize('La antig'#252'edad m'#225'xima debe ser un n'#250'mero de ' +
+            'd'#237'as entre 1 y 365.')),
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
    end;
@@ -69,7 +72,7 @@ begin
    except
       on E: Exception do begin
          MessageBox(Handle,
-            PChar('No se pudo guardar la configuraci'#243'n de notificaciones.' +
+            PChar(Localize('No se pudo guardar la configuraci'#243'n de notificaciones.') +
                sLineBreak + sLineBreak + E.Message),
             'FirebirdBackups', MB_OK or MB_ICONERROR);
          Exit;
@@ -92,6 +95,7 @@ end;
 procedure TNotificationSettingsForm.Initialize(
    AConfigurationDatabase: TConfigurationDatabase);
 begin
+   LocalizeForm(Self);
    FConfigurationDatabase := AConfigurationDatabase;
    LoadSettings;
 end;

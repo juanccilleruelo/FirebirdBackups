@@ -48,6 +48,7 @@ type
 implementation
 
 uses
+   Localization,
    System.SysUtils,
    Vcl.Graphics,
    Winapi.Windows;
@@ -57,25 +58,25 @@ uses
 function CategoryName(const ACategory: string): string;
 begin
    if SameText(ACategory, 'backup') then begin
-      Result := 'Copia';
+      Result := Localize('Copia');
    end
    else if SameText(ACategory, 'logical') then begin
-      Result := 'Copia l'#243'gica';
+      Result := Localize('Copia l'#243'gica');
    end
    else if SameText(ACategory, 'schedule') then begin
-      Result := 'Agenda';
+      Result := Localize('Agenda');
    end
    else if SameText(ACategory, 'connection') then begin
-      Result := 'Conexi'#243'n';
+      Result := Localize('Conexi'#243'n');
    end
    else if SameText(ACategory, 'retention') then begin
-      Result := 'Retenci'#243'n';
+      Result := Localize('Retenci'#243'n');
    end
    else if SameText(ACategory, 'restore') then begin
-      Result := 'Restauraci'#243'n';
+      Result := Localize('Restauraci'#243'n');
    end
    else if SameText(ACategory, 'verify') then begin
-      Result := 'Verificaci'#243'n';
+      Result := Localize('Verificaci'#243'n');
    end
    else begin
       Result := ACategory;
@@ -98,19 +99,20 @@ end;
 function SeverityName(const ASeverity: string): string;
 begin
    if SameText(ASeverity, CActivitySeverityWarning) then begin
-      Result := 'Atenci'#243'n';
+      Result := Localize('Atenci'#243'n');
    end
    else if SameText(ASeverity, CActivitySeverityError) then begin
-      Result := 'Error';
+      Result := Localize('Error');
    end
    else begin
-      Result := 'Correcto';
+      Result := Localize('Correcto');
    end;
 end;
 
 procedure TActivityLogForm.Initialize(
    AConfigurationDatabase: TConfigurationDatabase);
 begin
+   LocalizeForm(Self);
    FConfigurationDatabase := AConfigurationDatabase;
    FEntries := nil;
    FLastLoadedLogId := 0;
@@ -184,7 +186,7 @@ begin
             Item.Caption := FormatDateTime('dd/mm/yyyy hh:nn:ss',
                Entry.LoggedAt);
             if Trim(Entry.DatabaseName) = '' then begin
-               Item.SubItems.Add('(sin base)');
+               Item.SubItems.Add(Localize('(sin base)'));
             end
             else begin
                Item.SubItems.Add(Entry.DatabaseName);
@@ -194,7 +196,7 @@ begin
             MessageText := StringReplace(Entry.Message, sLineBreak, ' ',
                [rfReplaceAll]);
             MessageText := StringReplace(MessageText, #13, ' ', [rfReplaceAll]);
-            Item.SubItems.Add(MessageText);
+            Item.SubItems.Add(Localize(MessageText));
          end;
       finally
          ActivityListView.Items.EndUpdate;
@@ -223,7 +225,8 @@ begin
       UpdateDetail;
    except
       on E: Exception do begin
-         DetailMemo.Text := 'No se pudo cargar el registro: ' + E.Message;
+         DetailMemo.Text := Localize('No se pudo cargar el registro: ') +
+            E.Message;
       end;
    end;
 end;
@@ -244,10 +247,10 @@ begin
    end;
    for Index := Low(FEntries) to High(FEntries) do begin
       if FEntries[Index].LogId = FSelectedLogId then begin
-         DetailText := FEntries[Index].Message;
+         DetailText := Localize(FEntries[Index].Message);
          if FEntries[Index].Detail <> '' then begin
             DetailText := DetailText + sLineBreak + sLineBreak +
-               FEntries[Index].Detail;
+               Localize(FEntries[Index].Detail);
          end;
          DetailMemo.Text := DetailText;
          Exit;

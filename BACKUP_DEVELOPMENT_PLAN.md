@@ -151,6 +151,14 @@ settings.
 - Per-database file locks prevent the service and the desktop application from
   running copy or restore operations on the same database simultaneously.
 
+## Phase 11: Interface language
+
+- At startup, the desktop application detects the Windows user interface
+  language. A Spanish variant uses Spanish for all form, dialog, notification,
+  and activity-log texts; any other language uses English.
+- The service engine keeps the activity-log messages in their canonical
+  language. The desktop application translates them when it displays them.
+
 ## Decisions pending
 
 - Recovery policy for missed runs after the app has been closed.

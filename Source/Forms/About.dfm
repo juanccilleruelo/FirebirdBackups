@@ -1,7 +1,7 @@
 object AboutForm: TAboutForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'About FirebirdBackups'
+  Caption = 'Acerca de FirebirdBackups'
   ClientHeight = 348
   ClientWidth = 620
   Color = clBtnFace
@@ -30,14 +30,14 @@ object AboutForm: TAboutForm
     Top = 58
     Width = 143
     Height = 15
-    Caption = 'Firebird backup manager'
+    Caption = 'Gestor de copias de seguridad de Firebird'
   end
   object VersionLabel: TLabel
     Left = 24
     Top = 82
     Width = 75
     Height = 15
-    Caption = 'Version 0.1.0'
+    Caption = 'Versi'#243'n 0.1.0'
   end
   object CopyrightLabel: TLabel
     Left = 24
@@ -51,7 +51,7 @@ object AboutForm: TAboutForm
     Top = 130
     Width = 115
     Height = 15
-    Caption = 'Apache License 2.0'
+    Caption = 'Licencia Apache 2.0'
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clHotLight
     Font.Height = -12
@@ -81,7 +81,7 @@ object AboutForm: TAboutForm
     Top = 194
     Width = 119
     Height = 15
-    Caption = 'Third-party notices'
+    Caption = 'Avisos de terceros'
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clWindowText
     Font.Height = -12
@@ -95,8 +95,8 @@ object AboutForm: TAboutForm
     Width = 548
     Height = 15
     Caption = 
-      'Some icons by Yusuke Kamiyamane. Licensed under a Creative Commons Attri' +
-      'bution 3.0 License.'
+      'Algunos iconos por Yusuke Kamiyamane. Licenciados bajo Creative ' +
+      'Commons Attribution 3.0 License.'
   end
   object AuthorUrlLabel: TLabel
     Left = 24
@@ -133,7 +133,7 @@ object AboutForm: TAboutForm
     Top = 300
     Width = 75
     Height = 25
-    Caption = 'Close'
+    Caption = 'Cerrar'
     Default = True
     ModalResult = 1
     TabOrder = 0

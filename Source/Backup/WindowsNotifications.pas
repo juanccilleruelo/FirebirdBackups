@@ -4,6 +4,7 @@ interface
 
 uses
   ConfigurationDatabase,
+  Localization,
   Vcl.ExtCtrls,
   Vcl.Graphics;
 
@@ -125,28 +126,28 @@ function TWindowsNotificationService.CategoryLabel(
    const ACategory: string): string;
 begin
    if SameText(ACategory, 'backup') then begin
-      Result := 'Copia';
+      Result := Localize('Copia');
    end
    else if SameText(ACategory, 'logical') then begin
-      Result := 'Copia l'#243'gica';
+      Result := Localize('Copia l'#243'gica');
    end
    else if SameText(ACategory, 'restore') then begin
-      Result := 'Restauraci'#243'n';
+      Result := Localize('Restauraci'#243'n');
    end
    else if SameText(ACategory, 'verify') then begin
-      Result := 'Verificaci'#243'n';
+      Result := Localize('Verificaci'#243'n');
    end
    else if SameText(ACategory, 'schedule') then begin
-      Result := 'Agenda';
+      Result := Localize('Agenda');
    end
    else if SameText(ACategory, 'retention') then begin
-      Result := 'Retenci'#243'n';
+      Result := Localize('Retenci'#243'n');
    end
    else if SameText(ACategory, 'connection') then begin
-      Result := 'Conexi'#243'n';
+      Result := Localize('Conexi'#243'n');
    end
    else begin
-      Result := 'Actividad';
+      Result := Localize('Actividad');
    end;
 end;
 
@@ -170,16 +171,16 @@ begin
       Exit;
    end;
 
-   Body := AEntry.Message;
+   Body := Localize(AEntry.Message);
    if Trim(AEntry.DatabaseName) <> '' then begin
       Body := AEntry.DatabaseName + ': ' + Body;
    end;
    if Trim(AEntry.Detail) <> '' then begin
-      Body := Body + sLineBreak + AEntry.Detail;
+      Body := Body + sLineBreak + Localize(AEntry.Detail);
    end;
    if SameText(AEntry.Severity, 'warning') or
       SameText(AEntry.Severity, 'error') then begin
-      Body := Body + sLineBreak + 'Revisa el registro de actividad.';
+      Body := Body + sLineBreak + Localize('Revisa el registro de actividad.');
    end;
 
    Title := 'FirebirdBackups - ' + SeverityLabel(AEntry.Severity) + ' - ' +
@@ -203,13 +204,13 @@ function TWindowsNotificationService.SeverityLabel(
    const ASeverity: string): string;
 begin
    if SameText(ASeverity, 'error') then begin
-      Result := 'Error';
+      Result := Localize('Error');
    end
    else if SameText(ASeverity, 'warning') then begin
-      Result := 'Atenci'#243'n';
+      Result := Localize('Atenci'#243'n');
    end
    else begin
-      Result := 'Correcto';
+      Result := Localize('Correcto');
    end;
 end;
 
