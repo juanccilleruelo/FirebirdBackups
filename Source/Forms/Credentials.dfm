@@ -1,7 +1,7 @@
 object CredentialsForm: TCredentialsForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Credenciales de Firebird'
+  Caption = 'Firebird credentials'
   ClientHeight = 356
   ClientWidth = 560
   Color = clBtnFace
@@ -18,7 +18,7 @@ object CredentialsForm: TCredentialsForm
     Width = 528
     Height = 18
     AutoSize = False
-    Caption = 'Base de datos:'
+    Caption = 'Database:'
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clWindowText
@@ -32,7 +32,7 @@ object CredentialsForm: TCredentialsForm
     Top = 48
     Width = 528
     Height = 16
-    Caption = 'Tipo de credenciales:'
+    Caption = 'Credential type:'
   end
   object AuthTypeCombo: TComboBox
     Left = 16
@@ -48,7 +48,7 @@ object CredentialsForm: TCredentialsForm
     Top = 100
     Width = 528
     Height = 16
-    Caption = 'Usuario:'
+    Caption = 'User:'
   end
   object UserNameEdit: TEdit
     Left = 16
@@ -63,7 +63,7 @@ object CredentialsForm: TCredentialsForm
     Top = 150
     Width = 528
     Height = 16
-    Caption = 'Contrase'#241'a:'
+    Caption = 'Password:'
   end
   object PasswordEdit: TEdit
     Left = 16
@@ -79,7 +79,7 @@ object CredentialsForm: TCredentialsForm
     Top = 167
     Width = 90
     Height = 25
-    Caption = 'Mostrar'
+    Caption = 'Show'
     TabOrder = 3
     Visible = False
     OnClick = ShowPasswordButtonClick
@@ -89,7 +89,7 @@ object CredentialsForm: TCredentialsForm
     Top = 150
     Width = 528
     Height = 16
-    Caption = 'Archivo de contrase'#241'a:'
+    Caption = 'Password file:'
   end
   object PasswordFileEdit: TEdit
     Left = 16
@@ -104,7 +104,7 @@ object CredentialsForm: TCredentialsForm
     Top = 167
     Width = 90
     Height = 25
-    Caption = 'Examinar...'
+    Caption = 'Browse...'
     TabOrder = 5
     OnClick = BrowsePasswordFileButtonClick
   end
@@ -144,7 +144,7 @@ object CredentialsForm: TCredentialsForm
     Top = 306
     Width = 84
     Height = 27
-    Caption = 'Eliminar'
+    Caption = 'Delete'
     TabOrder = 8
     OnClick = DeleteButtonClick
   end
@@ -153,7 +153,7 @@ object CredentialsForm: TCredentialsForm
     Top = 306
     Width = 140
     Height = 27
-    Caption = 'Comprobar conexi'#243'n'
+    Caption = 'Test connection'
     TabOrder = 6
     OnClick = ConnectionCheckButtonClick
   end
@@ -162,7 +162,7 @@ object CredentialsForm: TCredentialsForm
     Top = 306
     Width = 84
     Height = 27
-    Caption = 'Guardar'
+    Caption = 'Save'
     Default = True
     TabOrder = 7
     OnClick = SaveButtonClick
@@ -172,15 +172,15 @@ object CredentialsForm: TCredentialsForm
     Top = 306
     Width = 84
     Height = 27
-    Caption = 'Cancelar'
+    Caption = 'Cancel'
     Cancel = True
     ModalResult = 2
     TabOrder = 9
   end
   object PasswordFileDialog: TOpenDialog
-    Filter = 'Archivos de texto (*.txt)|*.txt|Todos los archivos (*.*)|*.*'
+    Filter = 'Text files (*.txt)|*.txt|All files (*.*)|*.*'
     Options = [ofHideReadOnly, ofFileMustExist, ofEnableSizing]
-    Title = 'Seleccionar archivo de contrase'#241'a'
+    Title = 'Select password file'
     Left = 16
     Top = 312
   end

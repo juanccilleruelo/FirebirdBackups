@@ -46,7 +46,7 @@ object MainForm: TMainForm
       object AddDatabaseToolButton: TToolButton
         Left = 0
         Top = 0
-        Hint = 'A'#241'adir una nueva base de datos al registro.'
+        Hint = 'Add a new database to the registry.'
         ImageIndex = 0
         ParentShowHint = False
         ShowHint = True
@@ -64,8 +64,8 @@ object MainForm: TMainForm
         Top = 6
         Width = 125
         Height = 17
-        Caption = 'Mostrar retiradas'
-        Hint = 'Mostrar u ocultar las copias retiradas del '#225'rbol.'
+        Caption = 'Show retired'
+        Hint = 'Show or hide retired backups in the tree.'
         Checked = True
         ParentShowHint = False
         ShowHint = True
@@ -96,7 +96,7 @@ object MainForm: TMainForm
       Height = 23
       Panels = <>
       SimplePanel = True
-    SimpleText = 'No hay bases de datos registradas'
+    SimpleText = 'No databases registered'
     end
   end
   object WorkspacePanel: TPanel
@@ -444,7 +444,7 @@ object MainForm: TMainForm
         Top = 10
         Width = 114
         Height = 20
-        Caption = 'Entorno Firebird'
+        Caption = 'Firebird environment'
         Font.Charset = DEFAULT_CHARSET
         Font.Color = clWindowText
         Font.Height = -15
@@ -458,7 +458,7 @@ object MainForm: TMainForm
         Width = 600
         Height = 18
         AutoSize = False
-        Caption = 'Comprobando...'
+        Caption = 'Checking...'
         EllipsisPosition = epEndEllipsis
         Font.Charset = DEFAULT_CHARSET
         Font.Color = clGrayText
@@ -540,7 +540,7 @@ object MainForm: TMainForm
           Height = 18
           Anchors = [akLeft, akTop, akRight]
           AutoSize = False
-          Caption = 'Registro de actividad'
+          Caption = 'Activity log'
           EllipsisPosition = epEndEllipsis
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clWindowText
@@ -559,19 +559,19 @@ object MainForm: TMainForm
         Align = alClient
         Columns = <
           item
-            Caption = 'Fecha y hora'
+            Caption = 'Date and time'
             Width = 145
           end
           item
-            Caption = 'Tarea'
+            Caption = 'Task'
             Width = 85
           end
           item
-            Caption = 'Resultado'
+            Caption = 'Result'
             Width = 85
           end
           item
-            Caption = 'Mensaje'
+            Caption = 'Message'
             Width = 340
           end>
         GridLines = True
@@ -608,7 +608,7 @@ object MainForm: TMainForm
           Width = 679
           Height = 18
           Anchors = [akLeft, akTop, akRight]
-          Caption = 'Detalle del registro seleccionado'
+          Caption = 'Selected entry detail'
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clWindowText
           Font.Height = -12
@@ -667,7 +667,7 @@ object MainForm: TMainForm
     Height = 23
     Panels = <>
     SimplePanel = True
-    SimpleText = 'Listo'
+    SimpleText = 'Ready'
   end
   object SchedulerTimer: TTimer
     Enabled = False
@@ -694,38 +694,38 @@ object MainForm: TMainForm
     Left = 40
     Top = 40
     object FileMenuItem: TMenuItem
-      Caption = '&Archivo'
+      Caption = '&File'
       object FileExitMenuItem: TMenuItem
-        Caption = '&Salir'
+        Caption = '&Exit'
         OnClick = FileExitMenuItemClick
       end
     end
     object ViewMenuItem: TMenuItem
-      Caption = '&Ver'
+      Caption = '&View'
       object ViewActivityLogMenuItem: TMenuItem
-        Caption = 'Ver &registro...'
+        Caption = 'View &log...'
         OnClick = ViewActivityLogMenuItemClick
       end
     end
     object SettingsMenuItem: TMenuItem
-      Caption = '&Configuraci'#243'n'
+      Caption = '&Settings'
       object ToolPathsMenuItem: TMenuItem
-        Caption = '&Rutas de herramientas...'
+        Caption = '&Tool paths...'
         OnClick = ToolPathsMenuItemClick
       end
       object ServiceSettingsMenuItem: TMenuItem
-        Caption = '&Servicio de Windows...'
+        Caption = '&Windows service...'
         OnClick = ServiceSettingsMenuItemClick
       end
       object NotificationSettingsMenuItem: TMenuItem
-        Caption = '&Notificaciones y alertas...'
+        Caption = '&Notifications and alerts...'
         OnClick = NotificationSettingsMenuItemClick
       end
     end
     object HelpMenuItem: TMenuItem
-      Caption = 'A&yuda'
+      Caption = '&Help'
       object HelpAboutMenuItem: TMenuItem
-        Caption = '&Acerca de...'
+        Caption = '&About...'
         OnClick = HelpAboutMenuItemClick
       end
     end
@@ -735,11 +735,11 @@ object MainForm: TMainForm
     FavoriteLinks = <>
     FileTypes = <
       item
-        DisplayName = 'Bases de datos Firebird (*.fdb)'
+        DisplayName = 'Firebird databases (*.fdb)'
         FileMask = '*.fdb'
       end>
     Options = [fdoStrictFileTypes, fdoForceFileSystem, fdoPathMustExist, fdoFileMustExist]
-    Title = 'Seleccionar base de datos de Firebird'
+    Title = 'Select Firebird database'
     Left = 144
     Top = 40
   end
@@ -747,18 +747,18 @@ object MainForm: TMainForm
     Left = 184
     Top = 40
     object EditScheduleMenuItem: TMenuItem
-      Caption = '&Editar programaci'#243'n'
+      Caption = '&Edit schedule'
       OnClick = EditScheduleMenuItemClick
     end
     object LogicalScheduleMenuItem: TMenuItem
-      Caption = '&Configurar copias l'#243'gicas...'
+      Caption = '&Configure logical backups...'
       OnClick = LogicalScheduleMenuItemClick
     end
     object DatabaseContextMenuSeparator: TMenuItem
       Caption = '-'
     end
     object DeleteDatabaseMenuItem: TMenuItem
-      Caption = '&Eliminar'
+      Caption = '&Delete'
       OnClick = DeleteDatabaseMenuItemClick
     end
   end
@@ -766,18 +766,18 @@ object MainForm: TMainForm
     Left = 224
     Top = 40
     object BackupContextHeaderMenuItem: TMenuItem
-      Caption = 'Copia'
+      Caption = 'Backup'
       Enabled = False
     end
     object RestoreBackupMenuItem: TMenuItem
-      Caption = 'Generar base de datos a partir de esta copia'
+      Caption = 'Generate database from this backup'
       OnClick = RestoreBackupMenuItemClick
     end
     object BackupContextMenuSeparator: TMenuItem
       Caption = '-'
     end
     object DeleteBackupMenuItem: TMenuItem
-      Caption = '&Eliminar'
+      Caption = '&Delete'
       OnClick = DeleteBackupMenuItemClick
     end
   end

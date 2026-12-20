@@ -1,5 +1,5 @@
 object ActivityLogForm: TActivityLogForm
-  Caption = 'Registro de actividad'
+  Caption = 'Activity log'
   ClientHeight = 540
   ClientWidth = 960
   Color = clBtnFace
@@ -33,23 +33,23 @@ object ActivityLogForm: TActivityLogForm
       Align = alClient
       Columns = <
         item
-          Caption = 'Fecha y hora'
+          Caption = 'Date and time'
           Width = 145
         end
         item
-          Caption = 'Base de datos'
+          Caption = 'Database'
           Width = 150
         end
         item
-          Caption = 'Tarea'
+          Caption = 'Task'
           Width = 95
         end
         item
-          Caption = 'Resultado'
+          Caption = 'Result'
           Width = 95
         end
         item
-          Caption = 'Mensaje'
+          Caption = 'Message'
           Width = 430
         end>
       GridLines = True
@@ -78,7 +78,7 @@ object ActivityLogForm: TActivityLogForm
       Top = 8
       Width = 944
       Height = 18
-      Caption = 'Detalle del registro seleccionado'
+      Caption = 'Selected entry detail'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
       Font.Height = -12
@@ -102,7 +102,7 @@ object ActivityLogForm: TActivityLogForm
       Width = 84
       Height = 27
       Anchors = [akRight, akBottom]
-      Caption = 'Cerrar'
+      Caption = 'Close'
       TabOrder = 1
       OnClick = CloseButtonClick
     end

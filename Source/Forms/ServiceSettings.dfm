@@ -1,7 +1,7 @@
 object ServiceSettingsForm: TServiceSettingsForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Servicio de Windows'
+  Caption = 'Windows service'
   ClientHeight = 250
   ClientWidth = 560
   Color = clBtnFace
@@ -19,9 +19,7 @@ object ServiceSettingsForm: TServiceSettingsForm
     Height = 48
     AutoSize = False
     Caption = 
-      'Si se activa, FirebirdBackups se registrar'#225' como un servicio de ' +
-      'Windows y seguir'#225' ejecutando la agenda aunque se cierre la interfaz ' +
-      'gr'#225'fica. Si se desactiva, el servicio se desinstalar'#225'.'
+      'If enabled, FirebirdBackups will be registered as a Windows service and will keep running the schedule even if the graphical interface is closed. If disabled, the service will be uninstalled.'
     WordWrap = True
   end
   object ServiceCheckBox: TCheckBox
@@ -29,7 +27,7 @@ object ServiceSettingsForm: TServiceSettingsForm
     Top = 84
     Width = 500
     Height = 19
-    Caption = 'Ejecutar como un Servicio de Windows'
+    Caption = 'Run as a Windows service'
     TabOrder = 0
   end
   object StatusLabel: TLabel
@@ -37,14 +35,14 @@ object ServiceSettingsForm: TServiceSettingsForm
     Top = 122
     Width = 520
     Height = 18
-    Caption = 'Estado actual:'
+    Caption = 'Current status:'
   end
   object AcceptButton: TButton
     Left = 358
     Top = 206
     Width = 90
     Height = 28
-    Caption = 'Aceptar'
+    Caption = 'OK'
     Default = True
     TabOrder = 1
     OnClick = AcceptButtonClick
@@ -55,7 +53,7 @@ object ServiceSettingsForm: TServiceSettingsForm
     Width = 90
     Height = 28
     Cancel = True
-    Caption = 'Cancelar'
+    Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 2
   end

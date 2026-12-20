@@ -74,10 +74,10 @@ const
 function OperationName(AMethod: TBackupMethod; ALevel: Integer): string;
 begin
    if AMethod = bmGbak then begin
-      Result := 'l'#243'gica';
+      Result := 'logical';
    end
    else if ALevel = 0 then begin
-      Result := 'completa';
+      Result := 'full';
    end
    else begin
       Result := 'incremental';
@@ -334,13 +334,13 @@ var
    MessageText : string;
 begin
    if AMethod = bmGbak then begin
-      MessageText := 'Copia l'#243'gica programada perdida: ';
+      MessageText := 'Scheduled logical backup missed: ';
    end
    else if ALevel = 0 then begin
-      MessageText := 'Copia completa programada perdida: ';
+      MessageText := 'Scheduled full backup missed: ';
    end
    else begin
-      MessageText := 'Copia incremental programada perdida: ';
+      MessageText := 'Scheduled incremental backup missed: ';
    end;
    MessageText := MessageText +
       FormatDateTime('dd/mm/yyyy hh:nn', AScheduledAt) + '.';
@@ -386,8 +386,8 @@ procedure TBackupScheduler.LogScheduledSkip(ADatabaseId: Integer;
 begin
    FConfigurationDatabase.AddActivityLog(ADatabaseId, ADatabaseName,
       ASeverity, 'schedule',
-      'No se pudo ejecutar la copia ' + OperationName(AMethod, ALevel) +
-      ' programada: ' + AReason, '', 0);
+      'Could not execute ' + OperationName(AMethod, ALevel) +
+      ' backup: ' + AReason, '', 0);
 end;
 
 procedure TBackupScheduler.Initialize;
@@ -555,7 +555,7 @@ begin
    Destination := NormalizeDirectory(Schedule.DestinationPath);
    if (Destination = '') or (not TDirectory.Exists(Destination)) then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         bmNBackup, AJob.Level, 'el directorio de destino no es v'#225'lido.',
+         bmNBackup, AJob.Level, 'the destination directory is not valid.',
          CActivitySeverityError);
       Exit;
    end;
@@ -566,13 +566,13 @@ begin
    if EnvironmentStatus.ServerState <> fssRunning then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
          bmNBackup, AJob.Level,
-         'el servidor Firebird no est'#225' en ejecuci'#243'n.');
+         'the Firebird server is not running.');
       Exit;
    end;
    if (not EnvironmentStatus.NbackupInstalled) or
       (EnvironmentStatus.NbackupPath = '') then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-         bmNBackup, AJob.Level, 'no se encontr'#243' nbackup.exe.');
+         bmNBackup, AJob.Level, 'nbackup.exe was not found.');
       Exit;
    end;
 
@@ -584,7 +584,7 @@ begin
       end
       else begin
          LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
-            bmNBackup, AJob.Level, 'no hay credenciales guardadas.');
+            bmNBackup, AJob.Level, 'no stored credentials.');
       end;
       Exit;
    end;
@@ -603,7 +603,7 @@ begin
             Destination)) then begin
          LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
             bmNBackup, AJob.Level,
-            'no hay una copia completa previa v'#225'lida.');
+            'there is no valid previous full backup.');
          Exit;
       end;
       BaseRunId := BaseRun.RunId;
@@ -613,7 +613,7 @@ begin
       (SourceSize <= 0) then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
          bmNBackup, AJob.Level,
-         'no se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.',
+         'could not determine the database size to check free space.',
          CActivitySeverityError);
       Exit;
    end;
@@ -638,7 +638,7 @@ begin
       DatabaseReference.DisplayName, DatabaseReference.DatabasePath) then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
          bmNBackup, AJob.Level,
-         'la base de datos ya tiene otra operaci'#243'n en curso.');
+         'the database already has another operation in progress.');
       Exit;
    end;
    FRunning := True;
@@ -694,15 +694,16 @@ begin
                      if BackupResult.Success then begin
                         FConfigurationDatabase.AddActivityLog(JobDatabaseId,
                            JobDatabaseName, CActivitySeveritySuccess, 'backup',
-                           'Copia ' + OperationName(bmNBackup, JobLevel) +
-                           ' programada realizada correctamente.',
+                           'Scheduled ' + OperationName(bmNBackup, JobLevel) +
+                           ' backup completed successfully.',
                            BackupResult.BackupFilePath, 0);
                      end
                      else begin
                         FConfigurationDatabase.AddActivityLog(JobDatabaseId,
                            JobDatabaseName, CActivitySeverityError, 'backup',
-                           'La copia ' + OperationName(bmNBackup, JobLevel) +
-                           ' programada ha fallado.', Diagnostics, 0);
+                           'The scheduled ' +
+                           OperationName(bmNBackup, JobLevel) +
+                           ' backup failed.', Diagnostics, 0);
                      end;
 
                      if BackupResult.Success and (JobLevel = 0) then begin
@@ -731,7 +732,7 @@ begin
          FRunning := False;
          EndBackup(JobDatabaseId);
          LogScheduledSkip(JobDatabaseId, JobDatabaseName, bmNBackup, JobLevel,
-            'no se pudo iniciar el proceso: ' + E.Message);
+            'could not start the process: ' + E.Message);
       end;
    end;
 end;
@@ -763,7 +764,7 @@ begin
    Destination := NormalizeDirectory(Schedule.LogicalDestination);
    if (Destination = '') or (not TDirectory.Exists(Destination)) then begin
       LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
-         bmGbak, 0, 'el directorio de destino no es v'#225'lido.',
+         bmGbak, 0, 'the destination directory is not valid.',
          CActivitySeverityError);
       Exit;
    end;
@@ -773,13 +774,13 @@ begin
       ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
       LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
-         bmGbak, 0, 'el servidor Firebird no est'#225' en ejecuci'#243'n.');
+         bmGbak, 0, 'the Firebird server is not running.');
       Exit;
    end;
    if (not EnvironmentStatus.GbakInstalled) or
       (EnvironmentStatus.GbakPath = '') then begin
       LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
-         bmGbak, 0, 'no se encontr'#243' gbak.exe.');
+         bmGbak, 0, 'gbak.exe was not found.');
       Exit;
    end;
 
@@ -791,7 +792,7 @@ begin
       end
       else begin
          LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
-            bmGbak, 0, 'no hay credenciales guardadas.');
+            bmGbak, 0, 'no stored credentials.');
       end;
       Exit;
    end;
@@ -805,7 +806,7 @@ begin
       (SourceSize <= 0) then begin
       LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
          bmGbak, 0,
-         'no se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.',
+         'could not determine the database size to check free space.',
          CActivitySeverityError);
       Exit;
    end;
@@ -829,7 +830,7 @@ begin
    if not TryBeginBackup(AJob.DatabaseId, bmGbak, 0,
       ADatabaseReference.DisplayName, ADatabaseReference.DatabasePath) then begin
       LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
-         bmGbak, 0, 'la base de datos ya tiene otra operaci'#243'n en curso.');
+         bmGbak, 0, 'the database already has another operation in progress.');
       Exit;
    end;
 
@@ -884,7 +885,7 @@ begin
                         FConfigurationDatabase.AddActivityLog(JobDatabaseId,
                            JobDatabaseName, CActivitySeveritySuccess,
                            'logical',
-                           'Copia l'#243'gica programada realizada correctamente.',
+                           'Scheduled logical backup completed successfully.',
                            BackupResult.BackupFilePath, 0);
                         Current := FConfigurationDatabase.GetBackupSchedule(
                            JobDatabaseId);
@@ -901,7 +902,7 @@ begin
                         FConfigurationDatabase.AddActivityLog(JobDatabaseId,
                            JobDatabaseName, CActivitySeverityError,
                            'logical',
-                           'La copia l'#243'gica programada ha fallado.',
+                           'The scheduled logical backup failed.',
                            Diagnostics, 0);
                      end;
                   finally
@@ -919,7 +920,7 @@ begin
          FRunning := False;
          EndBackup(JobDatabaseId);
          LogScheduledSkip(JobDatabaseId, JobDatabaseName, bmGbak, 0,
-            'no se pudo iniciar el proceso: ' + E.Message);
+            'could not start the process: ' + E.Message);
       end;
    end;
 end;

@@ -1,7 +1,7 @@
 object ScheduleForm: TScheduleForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Configuraci'#243'n de copias'
+  Caption = 'Backup settings'
   ClientHeight = 540
   ClientWidth = 620
   Color = clBtnFace
@@ -19,7 +19,7 @@ object ScheduleForm: TScheduleForm
     Width = 580
     Height = 20
     AutoSize = False
-    Caption = 'Base de datos:'
+    Caption = 'Database:'
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clWindowText
@@ -48,7 +48,7 @@ object ScheduleForm: TScheduleForm
     Top = 62
     Width = 200
     Height = 21
-    Caption = 'Agenda f'#237'sica activa'
+    Caption = 'Physical schedule active'
     TabOrder = 0
   end
   object CredentialsStatusLabel: TLabel
@@ -58,7 +58,7 @@ object ScheduleForm: TScheduleForm
     Height = 18
     Alignment = taRightJustify
     AutoSize = False
-    Caption = 'Sin credenciales guardadas'
+    Caption = 'No stored credentials'
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clGrayText
@@ -72,7 +72,7 @@ object ScheduleForm: TScheduleForm
     Top = 60
     Width = 130
     Height = 25
-    Caption = 'Credenciales...'
+    Caption = 'Credentials...'
     TabOrder = 1
     OnClick = CredentialsButtonClick
   end
@@ -83,7 +83,7 @@ object ScheduleForm: TScheduleForm
     Height = 16
     AutoSize = False
     Caption = 
-      'Si la agenda f'#237'sica est'#225' desactivada no se ejecutar'#225'n copias programadas con nbackup.'
+      'If the physical schedule is disabled, scheduled backups with nbackup will not run.'
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clGrayText
@@ -97,7 +97,7 @@ object ScheduleForm: TScheduleForm
     Top = 112
     Width = 580
     Height = 72
-    Caption = 'Directorio de destino'
+    Caption = 'Destination directory'
     TabOrder = 2
     object DestinationEdit: TEdit
       Left = 16
@@ -112,7 +112,7 @@ object ScheduleForm: TScheduleForm
       Top = 26
       Width = 94
       Height = 25
-      Caption = 'Examinar...'
+      Caption = 'Browse...'
       TabOrder = 1
       OnClick = BrowseDestinationButtonClick
     end
@@ -122,14 +122,14 @@ object ScheduleForm: TScheduleForm
     Top = 196
     Width = 280
     Height = 144
-    Caption = 'Copia completa (semanal)'
+    Caption = 'Full backup (weekly)'
     TabOrder = 3
     object FullWeekdayLabel: TLabel
       Left = 16
       Top = 28
       Width = 80
       Height = 16
-      Caption = 'D'#237'a:'
+      Caption = 'Day:'
     end
     object FullWeekdayCombo: TComboBox
       Left = 104
@@ -144,7 +144,7 @@ object ScheduleForm: TScheduleForm
       Top = 64
       Width = 80
       Height = 16
-      Caption = 'Hora:'
+      Caption = 'Time:'
     end
     object FullTimePicker: TDateTimePicker
       Left = 104
@@ -160,7 +160,7 @@ object ScheduleForm: TScheduleForm
       Top = 100
       Width = 120
       Height = 27
-      Caption = 'Ejecutar ahora'
+      Caption = 'Run now'
       TabOrder = 2
       OnClick = RunFullNowButtonClick
     end
@@ -170,14 +170,14 @@ object ScheduleForm: TScheduleForm
     Top = 196
     Width = 280
     Height = 144
-    Caption = 'Copia incremental (diaria)'
+    Caption = 'Incremental backup (daily)'
     TabOrder = 4
     object IncrementalEnabledCheckBox: TCheckBox
       Left = 16
       Top = 28
       Width = 240
       Height = 21
-      Caption = 'Activar copia incremental'
+      Caption = 'Enable incremental backup'
       TabOrder = 0
     end
     object IncrementalTimeLabel: TLabel
@@ -185,7 +185,7 @@ object ScheduleForm: TScheduleForm
       Top = 64
       Width = 80
       Height = 16
-      Caption = 'Hora:'
+      Caption = 'Time:'
     end
     object IncrementalTimePicker: TDateTimePicker
       Left = 104
@@ -201,7 +201,7 @@ object ScheduleForm: TScheduleForm
       Top = 100
       Width = 120
       Height = 27
-      Caption = 'Ejecutar ahora'
+      Caption = 'Run now'
       TabOrder = 2
       OnClick = RunIncrementalNowButtonClick
     end
@@ -211,14 +211,14 @@ object ScheduleForm: TScheduleForm
     Top = 352
     Width = 580
     Height = 78
-    Caption = 'Retenci'#243'n'
+    Caption = 'Retention'
     TabOrder = 5
     object RetentionLabel: TLabel
       Left = 16
       Top = 26
       Width = 230
       Height = 16
-      Caption = 'Cadenas completas a conservar:'
+      Caption = 'Complete chains to keep:'
     end
     object RetentionEdit: TEdit
       Left = 254
@@ -234,7 +234,7 @@ object ScheduleForm: TScheduleForm
       Width = 548
       Height = 16
       AutoSize = False
-      Caption = 'N'#250'mero de cadenas completas que se conservar'#225'n.'
+      Caption = 'Number of complete chains to keep.'
       EllipsisPosition = epEndEllipsis
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clGrayText
@@ -250,7 +250,7 @@ object ScheduleForm: TScheduleForm
     Width = 580
     Height = 18
     AutoSize = False
-    Caption = 'Listo'
+    Caption = 'Ready'
     EllipsisPosition = epEndEllipsis
   end
   object BackupProgressBar: TProgressBar
@@ -266,7 +266,7 @@ object ScheduleForm: TScheduleForm
     Top = 496
     Width = 84
     Height = 27
-    Caption = 'Aceptar'
+    Caption = 'OK'
     Default = True
     TabOrder = 6
     OnClick = AcceptButtonClick
@@ -276,7 +276,7 @@ object ScheduleForm: TScheduleForm
     Top = 496
     Width = 84
     Height = 27
-    Caption = 'Cancelar'
+    Caption = 'Cancel'
     Cancel = True
     ModalResult = 2
     TabOrder = 7

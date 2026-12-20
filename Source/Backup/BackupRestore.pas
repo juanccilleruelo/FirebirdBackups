@@ -212,19 +212,19 @@ begin
       end;
    end;
    if not RunFound then begin
-      AErrorMessage := 'No se encontr'#243' la copia seleccionada.';
+      AErrorMessage := 'The selected backup was not found.';
       Exit;
    end;
 
    if SelectedRun.BackupMethod = bmGbak then begin
       FullRun := SelectedRun;
       if not FileExists(SelectedRun.BackupFilePath) then begin
-         AErrorMessage := 'No existe el archivo de copia l'#243'gica: ' +
+         AErrorMessage := 'Logical backup file does not exist: ' +
             SelectedRun.BackupFilePath;
          Exit;
       end;
       if TFile.GetSize(SelectedRun.BackupFilePath) = 0 then begin
-         AErrorMessage := 'El archivo de copia l'#243'gica est'#225' vac'#237'o: ' +
+         AErrorMessage := 'Logical backup file is empty: ' +
             SelectedRun.BackupFilePath;
          Exit;
       end;
@@ -235,7 +235,7 @@ begin
       end
       else if SelectedRun.BackupLevel = 1 then begin
          if SelectedRun.ChainBaseRunId <= 0 then begin
-            AErrorMessage := 'La copia incremental no tiene una completa base.';
+            AErrorMessage := 'The incremental backup has no base full backup.';
             Exit;
          end;
          FullRun := Default(TBackupRunInfo);
@@ -248,34 +248,34 @@ begin
          if (FullRun.RunId <= 0) or (FullRun.BackupLevel <> 0) or
             (FullRun.BackupMethod <> bmNBackup) then begin
             AErrorMessage :=
-               'No se encontr'#243' la copia completa base de esta incremental.';
+               'The base full backup for this incremental was not found.';
             Exit;
          end;
       end
       else begin
-         AErrorMessage := 'Tipo de copia no v'#225'lido.';
+         AErrorMessage := 'Invalid backup type.';
          Exit;
       end;
 
       if not FileExists(FullRun.BackupFilePath) then begin
-         AErrorMessage := 'No existe el archivo de copia completa: ' +
+         AErrorMessage := 'Full backup file does not exist: ' +
             FullRun.BackupFilePath;
          Exit;
       end;
       if TFile.GetSize(FullRun.BackupFilePath) = 0 then begin
-         AErrorMessage := 'El archivo de copia completa est'#225' vac'#237'o: ' +
+         AErrorMessage := 'Full backup file is empty: ' +
             FullRun.BackupFilePath;
          Exit;
       end;
       if (SelectedRun.RunId <> FullRun.RunId) and
          (not FileExists(SelectedRun.BackupFilePath)) then begin
-         AErrorMessage := 'No existe el archivo de copia incremental: ' +
+         AErrorMessage := 'Incremental backup file does not exist: ' +
             SelectedRun.BackupFilePath;
          Exit;
       end;
       if (SelectedRun.RunId <> FullRun.RunId) and
          (TFile.GetSize(SelectedRun.BackupFilePath) = 0) then begin
-         AErrorMessage := 'El archivo de copia incremental est'#225' vac'#237'o: ' +
+         AErrorMessage := 'Incremental backup file is empty: ' +
             SelectedRun.BackupFilePath;
          Exit;
       end;
@@ -283,7 +283,7 @@ begin
 
    if not NormalizeDirectoryPath(ARestoreDirectory, NormalizedDir) then begin
       AErrorMessage :=
-         'El directorio de restauraci'#243'n no existe o no es v'#225'lido.';
+         'The restore directory does not exist or is invalid.';
       Exit;
    end;
 
@@ -351,7 +351,7 @@ begin
    Result.ExitCode := -1;
 
    if FileExists(APlan.RestoredDatabasePath) then begin
-      Result.ErrorMessage := 'El archivo de destino ya existe.';
+      Result.ErrorMessage := 'The destination file already exists.';
       Exit;
    end;
 
@@ -361,7 +361,7 @@ begin
          if not GetLocalFileSize(APlan.BackupFiles[0], RequiredBytes) or
             (RequiredBytes <= 0) then begin
             Result.ErrorMessage :=
-               'No se pudo determinar el tama'#241'o de la base a restaurar.';
+               'Could not determine the size of the database to restore.';
             Exit;
          end;
       end;
@@ -372,7 +372,7 @@ begin
          if not GetLocalFileSize(APlan.BackupFiles[Index], BackupFileSize) or
             (BackupFileSize <= 0) then begin
             Result.ErrorMessage :=
-               'No se pudo determinar el tama'#241'o del archivo de copia: ' +
+               'Could not determine the size of the backup file: ' +
                APlan.BackupFiles[Index];
             Exit;
          end;
@@ -389,7 +389,7 @@ begin
    if APlan.BackupMethod = bmGbak then begin
       if AGbakPath = '' then begin
          Result.ErrorMessage :=
-            'No se encontr'#243' gbak.exe en la instalaci'#243'n local de Firebird.';
+            'Could not find gbak.exe in the local Firebird installation.';
          Exit;
       end;
       GbakRequest := Default(TGbakRestoreRequest);
@@ -410,7 +410,7 @@ begin
    else begin
       if ANbackupPath = '' then begin
          Result.ErrorMessage :=
-            'No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.';
+            'Could not find nbackup.exe in the local Firebird installation.';
          Exit;
       end;
       NBackupResult := RunNBackupRestore(ANbackupPath,
@@ -432,7 +432,7 @@ begin
                Result.ErrorMessage := Result.ErrorMessage + ' ';
             end;
             Result.ErrorMessage := Result.ErrorMessage +
-               'No se pudo eliminar el archivo parcial: ' + E.Message;
+               'Could not delete the partial file: ' + E.Message;
          end;
       end;
    end;
@@ -512,12 +512,12 @@ begin
    Result.RestoreDirectory := ARestoreDirectory;
 
    if AConfigurationDatabase = nil then begin
-      Result.ErrorMessage := 'No hay configuraci'#243'n disponible.';
+      Result.ErrorMessage := 'No configuration available.';
       Exit;
    end;
    if not AConfigurationDatabase.GetDatabaseById(ADatabaseId,
       DatabaseReference) then begin
-      Result.ErrorMessage := 'No se encontr'#243' la base de datos seleccionada.';
+      Result.ErrorMessage := 'The selected database was not found.';
       Exit;
    end;
    Result.DatabaseName := DatabaseReference.DisplayName;
@@ -535,13 +535,13 @@ begin
    if Plan.BackupMethod = bmGbak then begin
       if EnvironmentStatus.ServerState <> fssRunning then begin
          Result.ErrorMessage :=
-            'El servidor Firebird no est'#225' en ejecuci'#243'n.';
+            'The Firebird server is not running.';
          Exit;
       end;
       if (not EnvironmentStatus.GbakInstalled) or
          (EnvironmentStatus.GbakPath = '') then begin
          Result.ErrorMessage :=
-            'No se encontr'#243' gbak.exe en la instalaci'#243'n local de Firebird.';
+            'Could not find gbak.exe in the local Firebird installation.';
          Exit;
       end;
       if not LoadFirebirdCredential(ADatabaseId, Credential,
@@ -550,7 +550,7 @@ begin
             Result.ErrorMessage := CredentialError;
          end
          else begin
-            Result.ErrorMessage := 'No hay credenciales guardadas.';
+            Result.ErrorMessage := 'No stored credentials.';
          end;
          Exit;
       end;
@@ -565,7 +565,7 @@ begin
       if (not EnvironmentStatus.NbackupInstalled) or
          (EnvironmentStatus.NbackupPath = '') then begin
          Result.ErrorMessage :=
-            'No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.';
+            'Could not find nbackup.exe in the local Firebird installation.';
          Exit;
       end;
       Result := ExecuteRestorePlan(Plan, EnvironmentStatus.NbackupPath, '',
@@ -642,20 +642,20 @@ var
 begin
    Result := '';
    if APlan.BackupMethod = bmGbak then begin
-      AppendDetailLine(Result, 'Copia l'#243'gica: ' +
+      AppendDetailLine(Result, 'Logical backup: ' +
          FormatDateTime('dd/mm/yyyy hh:nn', APlan.SelectedStartedAt) + '.');
    end
    else if APlan.SelectedLevel = 0 then begin
-      AppendDetailLine(Result, 'Copia completa: ' +
+      AppendDetailLine(Result, 'Full backup: ' +
          FormatDateTime('dd/mm/yyyy hh:nn', APlan.SelectedStartedAt) + '.');
    end
    else begin
-      AppendDetailLine(Result, 'Copia completa base: ' +
+      AppendDetailLine(Result, 'Full base backup: ' +
          FormatDateTime('dd/mm/yyyy hh:nn', APlan.FullStartedAt) + '.');
-      AppendDetailLine(Result, 'Copia incremental: ' +
+      AppendDetailLine(Result, 'Incremental backup: ' +
          FormatDateTime('dd/mm/yyyy hh:nn', APlan.SelectedStartedAt) + '.');
    end;
-   AppendDetailLine(Result, 'Archivos de copia:');
+   AppendDetailLine(Result, 'Backup files:');
    for Index := Low(APlan.BackupFiles) to High(APlan.BackupFiles) do begin
       AppendDetailLine(Result, '  ' + APlan.BackupFiles[Index]);
    end;
@@ -673,38 +673,38 @@ begin
    if AWork.Success then begin
       if APlan.BackupMethod = bmGbak then begin
          MessageText :=
-            'Verificaci'#243'n de restauraci'#243'n correcta: copia l'#243'gica.';
+            'Restore verification successful: logical backup.';
       end
       else begin
-         MessageText := 'Verificaci'#243'n de restauraci'#243'n correcta: copia ' +
-            'completa' +
-            IfThen(APlan.SelectedLevel <> 0, ' e incremental', '') + '.';
+         MessageText := 'Restore verification successful: ' +
+            'full' +
+            IfThen(APlan.SelectedLevel <> 0, ' and incremental', '') + '.';
       end;
       AppendDetailLine(DetailText,
-         'Se comprob'#243' que la base restaurada se abre con isql y que ' +
-         'cada tabla de usuario se puede consultar.');
+         'Verified that the restored database opens with isql and that ' +
+         'every user table can be queried.');
       AppendDetailLine(DetailText,
-         'La base restaurada refleja los datos en la fecha de la copia, no ' +
-         'los cambios posteriores.');
+         'The restored database reflects the data as of the backup date, not ' +
+         'later changes.');
       AppendDetailLine(DetailText,
-         'La base de datos original no ha sido modificada.');
+         'The original database has not been modified.');
       if AWork.CleanupFailed then begin
          Severity := CActivitySeverityWarning;
          AppendDetailLine(DetailText,
-            'No se pudo eliminar la carpeta temporal: ' + ATempDirectory);
+            'Could not delete the temporary folder: ' + ATempDirectory);
       end
       else begin
          Severity := CActivitySeveritySuccess;
-         AppendDetailLine(DetailText, 'Carpeta temporal eliminada.');
+         AppendDetailLine(DetailText, 'Temporary folder deleted.');
       end;
    end
    else begin
       if APlan.BackupMethod = bmGbak then begin
          MessageText :=
-            'La verificaci'#243'n de la copia l'#243'gica ha fallado.';
+            'Verification of the logical backup failed.';
       end
       else begin
-         MessageText := 'La verificaci'#243'n de restauraci'#243'n ha fallado.';
+         MessageText := 'Restore verification failed.';
       end;
       Severity := CActivitySeverityError;
       if AWork.ErrorMessage <> '' then begin
@@ -712,22 +712,22 @@ begin
       end;
       if AWork.Restore.ErrorMessage <> '' then begin
          AppendDetailLine(DetailText,
-            'Error de restauraci'#243'n: ' + AWork.Restore.ErrorMessage);
+            'Restore error: ' + AWork.Restore.ErrorMessage);
       end;
       if AWork.Restore.Diagnostics <> '' then begin
          AppendDetailLine(DetailText,
-            'Diagn'#243'stico: ' + AWork.Restore.Diagnostics);
+            'Diagnostics: ' + AWork.Restore.Diagnostics);
       end;
       if AWork.ValidationOutput <> '' then begin
-         AppendDetailLine(DetailText, 'Salida de isql: ' +
+         AppendDetailLine(DetailText, 'isql output: ' +
             AWork.ValidationOutput);
       end;
       if AWork.CleanupFailed then begin
          AppendDetailLine(DetailText,
-            'No se pudo eliminar la carpeta temporal: ' + ATempDirectory);
+            'Could not delete the temporary folder: ' + ATempDirectory);
       end
       else begin
-         AppendDetailLine(DetailText, 'Carpeta temporal eliminada.');
+         AppendDetailLine(DetailText, 'Temporary folder deleted.');
       end;
    end;
    AConfigurationDatabase.AddActivityLog(ADatabaseReference.DatabaseId,
@@ -793,7 +793,7 @@ begin
    FConfigurationDatabase.AddActivityLog(ADatabaseReference.DatabaseId,
       ADatabaseReference.DisplayName, CActivitySeverityWarning,
       CVerificationCategory,
-      'No se pudo verificar la restauraci'#243'n: ' + AMessage, '', 0);
+      'Could not verify the restore: ' + AMessage, '', 0);
 end;
 
 procedure TBackupVerificationScheduler.Check(ANow: TDateTime);
@@ -848,7 +848,7 @@ var
          ADatabaseReference.DatabaseId, ErrorMessage);
       if TempDirectory = '' then begin
          LogWarning(ADatabaseReference,
-            'no se pudo crear la carpeta temporal de verificaci'#243'n' +
+            'could not create the verification temporary folder' +
             IfThen(ErrorMessage <> '', ': ' + ErrorMessage, '.'));
          Exit;
       end;
@@ -857,7 +857,7 @@ var
          Plan, ErrorMessage) then begin
          CleanupDirectory(TempDirectory);
          LogWarning(ADatabaseReference,
-            'no se pudo preparar la restauraci'#243'n: ' + ErrorMessage);
+            'could not prepare the restore: ' + ErrorMessage);
          Exit;
       end;
       SetLength(Tasks, TaskCount + 1);
@@ -878,7 +878,7 @@ begin
       ADatabaseReference.DatabaseId, False);
    if Length(ActiveRuns) = 0 then begin
       LogWarning(ADatabaseReference,
-         'no hay copias correctas activas para verificar.');
+         'no active successful backups to verify.');
       Exit;
    end;
 
@@ -898,7 +898,7 @@ begin
    end;
    if (not HavePhysical) and (not HaveLogical) then begin
       LogWarning(ADatabaseReference,
-         'no hay copias correctas activas para verificar.');
+         'no active successful backups to verify.');
       Exit;
    end;
 
@@ -908,7 +908,7 @@ begin
          LogWarning(ADatabaseReference, CredentialError);
       end
       else begin
-         LogWarning(ADatabaseReference, 'no hay credenciales guardadas.');
+         LogWarning(ADatabaseReference, 'no stored credentials.');
       end;
       Exit;
    end;
@@ -922,24 +922,24 @@ begin
       ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
       LogWarning(ADatabaseReference,
-         'el servidor Firebird no est'#225' en ejecuci'#243'n.');
+         'the Firebird server is not running.');
       Exit;
    end;
    if (not EnvironmentStatus.IsqlInstalled) or
       (EnvironmentStatus.IsqlPath = '') then begin
-      LogWarning(ADatabaseReference, 'no se encontr'#243' isql.exe.');
+      LogWarning(ADatabaseReference, 'isql.exe was not found.');
       Exit;
    end;
    if HavePhysical and
       ((not EnvironmentStatus.NbackupInstalled) or
        (EnvironmentStatus.NbackupPath = '')) then begin
-      LogWarning(ADatabaseReference, 'no se encontr'#243' nbackup.exe.');
+      LogWarning(ADatabaseReference, 'nbackup.exe was not found.');
       HavePhysical := False;
    end;
    if HaveLogical and
       ((not EnvironmentStatus.GbakInstalled) or
        (EnvironmentStatus.GbakPath = '')) then begin
-      LogWarning(ADatabaseReference, 'no se encontr'#243' gbak.exe.');
+      LogWarning(ADatabaseReference, 'gbak.exe was not found.');
       HaveLogical := False;
    end;
    if (not HavePhysical) and (not HaveLogical) then begin
@@ -1007,7 +1007,7 @@ begin
                   else begin
                      Work.Success := False;
                      Work.ErrorMessage :=
-                        'Ya hay una operaci'#243'n en curso para esta base de datos.';
+                        'There is already an operation in progress for this database.';
                   end;
                   CleanupOK := CleanupDirectory(Tasks[I].TempDirectory);
                   Work.CleanupFailed := not CleanupOK;
@@ -1042,7 +1042,7 @@ begin
             CleanupDirectory(Tasks[Index].TempDirectory);
          end;
          LogWarning(ADatabaseReference,
-            'no se pudo iniciar la verificaci'#243'n: ' + E.Message);
+            'could not start verification: ' + E.Message);
       end;
    end;
 end;

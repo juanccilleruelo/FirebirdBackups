@@ -53,8 +53,8 @@ or the desktop application is running.
   was due.
 - Do not silently present a missed run as completed.
 - Defer the policy for recovering missed runs until a later product decision.
-- Use the Windows service by default; the desktop application only runs a
-  local scheduler when the service is not active.
+- Use the Windows service when enabled; the desktop application runs a local
+  scheduler otherwise.
 
 ## Phase 4: Single execution engine
 
@@ -134,8 +134,9 @@ Use disposable databases and temporary destinations to test:
 
 ## Phase 10: Windows service
 
-The service mode is enabled by default and controlled from the application
-settings.
+The service mode is disabled by default and controlled from the application
+settings. Existing databases created with the previous default are migrated
+once to disabled.
 
 - The same executable runs as `FirebirdBackupsService` with the `-service`
   switch. Installation and removal use elevated helper modes of the same
@@ -156,8 +157,11 @@ settings.
 - At startup, the desktop application detects the Windows user interface
   language. A Spanish variant uses Spanish for all form, dialog, notification,
   and activity-log texts; any other language uses English.
-- The service engine keeps the activity-log messages in their canonical
-  language. The desktop application translates them when it displays them.
+- The source language of the code and UI strings is English. Spanish is
+  applied as a translation.
+- The service engine writes the activity-log messages in English. The desktop
+  application translates them to Spanish when needed and translates legacy
+  Spanish entries to English.
 
 ## Decisions pending
 

@@ -17,7 +17,7 @@ El plan inicial está disponible en [PLAN.md](PLAN.md) y las reglas de trabajo e
 
 ## Idioma de la interfaz
 
-La aplicación detecta al iniciar el idioma de la interfaz de usuario de Windows. Si el idioma principal es español, cualquiera de sus variantes, los formularios, las notificaciones y los mensajes se muestran en español. En cualquier otro caso se muestran en inglés. Los mensajes guardados en el registro de actividad se presentan traducidos al idioma activo.
+La aplicación detecta al iniciar el idioma de la interfaz de usuario de Windows. Si el idioma principal es español, cualquiera de sus variantes, los formularios, las notificaciones y los mensajes se muestran en español. En cualquier otro caso se muestran en inglés. Los textos base del código y de la interfaz están en inglés. Los mensajes del registro de actividad guardados con versiones anteriores en español también se traducen al inglés cuando el idioma activo es inglés.
 
 ## Alcance del MVP
 
@@ -137,13 +137,18 @@ La operación queda registrada en la actividad.
 
 El planificador puede ejecutarse de dos formas:
 
-- **Como servicio de Windows** (modo activado por defecto). La agenda y la
-  verificación siguen funcionando aunque se cierre la interfaz. Si el servicio
-  no está instalado, al iniciar la aplicación se solicita elevación de permisos
-  para instalarlo e iniciarlo. Si se cancela la elevación o falla la instalación,
-  la casilla queda desactivada y FirebirdBackups continúa en modo aplicación.
+- **Como servicio de Windows** (modo desactivado por defecto). La agenda y la
+  verificación siguen funcionando aunque se cierre la interfaz. Si se activa el
+  modo de servicio y el servicio no está instalado, se solicita elevación de
+  permisos para instalarlo e iniciarlo. Si se cancela la elevación o falla la
+  instalación, la casilla queda desactivada y FirebirdBackups continúa en modo
+  aplicación.
 - **Como aplicación**. La agenda funciona mientras la interfaz está abierta. Al
   cerrarla se detiene la programación local.
+
+Al actualizar desde una versión anterior, si la configuración tenía el modo de
+servicio activado, se desactiva automáticamente una vez en el primer arranque.
+Después se puede volver a activar desde el diálogo de configuración.
 
 El servicio se llama `FirebirdBackupsService`, se inicia automáticamente y se
 ejecuta con la cuenta `LocalSystem`. Por eso los destinos de red deben ser

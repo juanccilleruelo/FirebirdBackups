@@ -1,7 +1,7 @@
 object NotificationSettingsForm: TNotificationSettingsForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Configuraci'#243'n de notificaciones y alertas'
+  Caption = 'Notification and alert settings'
   ClientHeight = 620
   ClientWidth = 620
   Color = clBtnFace
@@ -17,7 +17,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Top = 18
     Width = 320
     Height = 19
-    Caption = 'Activar notificaciones de Windows'
+    Caption = 'Enable Windows notifications'
     TabOrder = 0
     OnClick = EnabledCheckBoxClick
   end
@@ -28,8 +28,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Height = 32
     AutoSize = False
     Caption =
-      'Las notificaciones se muestran al usuario actual mediante el '#225'rea ' +
-      'de notificaciones de Windows.'
+      'Notifications are shown to the current user through the Windows notification area.'
     WordWrap = True
   end
   object ResultsGroup: TGroupBox
@@ -37,14 +36,14 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Top = 92
     Width = 580
     Height = 92
-    Caption = 'Notificar seg'#250'n el resultado'
+    Caption = 'Notify by result'
     TabOrder = 1
     object SuccessCheckBox: TCheckBox
       Left = 20
       Top = 30
       Width = 160
       Height = 19
-      Caption = 'Correcto'
+      Caption = 'Success'
       TabOrder = 0
     end
     object WarningCheckBox: TCheckBox
@@ -52,7 +51,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Top = 30
       Width = 160
       Height = 19
-      Caption = 'Atenci'#243'n'
+      Caption = 'Warning'
       TabOrder = 1
     end
     object ErrorCheckBox: TCheckBox
@@ -69,14 +68,14 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Top = 200
     Width = 580
     Height = 200
-    Caption = 'Notificar seg'#250'n la tarea'
+    Caption = 'Notify by task'
     TabOrder = 2
     object BackupCheckBox: TCheckBox
       Left = 20
       Top = 30
       Width = 240
       Height = 19
-      Caption = 'Copia f'#237'sica (nbackup)'
+      Caption = 'Physical backup (nbackup)'
       TabOrder = 0
     end
     object LogicalCheckBox: TCheckBox
@@ -84,7 +83,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Top = 30
       Width = 240
       Height = 19
-      Caption = 'Copia l'#243'gica (gbak)'
+      Caption = 'Logical backup (gbak)'
       TabOrder = 1
     end
     object RestoreCheckBox: TCheckBox
@@ -92,7 +91,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Top = 62
       Width = 240
       Height = 19
-      Caption = 'Restauraci'#243'n'
+      Caption = 'Restore'
       TabOrder = 2
     end
     object VerifyCheckBox: TCheckBox
@@ -100,7 +99,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Top = 62
       Width = 240
       Height = 19
-      Caption = 'Verificaci'#243'n'
+      Caption = 'Verification'
       TabOrder = 3
     end
     object ScheduleCheckBox: TCheckBox
@@ -108,7 +107,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Top = 94
       Width = 240
       Height = 19
-      Caption = 'Agenda'
+      Caption = 'Schedule'
       TabOrder = 4
     end
     object RetentionCheckBox: TCheckBox
@@ -116,7 +115,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Top = 94
       Width = 240
       Height = 19
-      Caption = 'Retenci'#243'n'
+      Caption = 'Retention'
       TabOrder = 5
     end
     object ConnectionCheckBox: TCheckBox
@@ -124,7 +123,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Top = 126
       Width = 240
       Height = 19
-      Caption = 'Conexi'#243'n'
+      Caption = 'Connection'
       TabOrder = 6
     end
   end
@@ -135,8 +134,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Height = 32
     AutoSize = False
     Caption =
-      'Las notificaciones solo se muestran mientras FirebirdBackups est'#233' ' +
-      'abierto. Los cambios se aplican al aceptar.'
+      'Notifications are only shown while FirebirdBackups is open. Changes are applied when you accept.'
     WordWrap = True
   end
   object AcceptButton: TButton
@@ -144,7 +142,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Top = 580
     Width = 90
     Height = 28
-    Caption = 'Aceptar'
+    Caption = 'OK'
     Default = True
     TabOrder = 4
     OnClick = AcceptButtonClick
@@ -155,7 +153,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Width = 90
     Height = 28
     Cancel = True
-    Caption = 'Cancelar'
+    Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 5
   end
@@ -164,14 +162,14 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Top = 414
     Width = 580
     Height = 100
-    Caption = 'Antig'#252'edad m'#225'xima de la '#250'ltima copia correcta'
+    Caption = 'Maximum age of the latest successful backup'
     TabOrder = 3
     object MaxAgeEnabledCheckBox: TCheckBox
       Left = 20
       Top = 30
       Width = 370
       Height = 19
-      Caption = 'Avisar si la '#250'ltima copia correcta tiene m'#225's de'
+      Caption = 'Warn if the latest successful backup is older than'
       TabOrder = 0
       OnClick = MaxAgeEnabledCheckBoxClick
     end
@@ -188,7 +186,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Top = 31
       Width = 40
       Height = 15
-      Caption = 'd'#237'as.'
+      Caption = 'days.'
     end
     object MaxAgeHintLabel: TLabel
       Left = 20
@@ -197,8 +195,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
       Height = 28
       AutoSize = False
       Caption =
-        'Tambi'#233'n se avisa si una base lleva m'#225's de ese tiempo sin ninguna copia correcta. ' +
-        'La alerta se registra aunque las notificaciones de Windows est'#233'n desactivadas.'
+        'A warning is also shown if a database has gone longer than that without any successful backup. The alert is recorded even if Windows notifications are disabled.'
       WordWrap = True
     end
   end

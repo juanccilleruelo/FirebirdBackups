@@ -162,7 +162,7 @@ begin
    Result.FinishedAt := Result.StartedAt;
 
    if (ARequest.Level < 0) or (ARequest.Level > 1) then begin
-      Result.ErrorMessage := 'Nivel de copia no v'#225'lido.';
+      Result.ErrorMessage := 'Invalid backup level.';
       Exit;
    end;
    Credential.AuthType := ARequest.AuthType;
@@ -174,11 +174,11 @@ begin
       Exit;
    end;
    if not FileExists(AExecutablePath) then begin
-      Result.ErrorMessage := 'No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.';
+      Result.ErrorMessage := 'Could not find nbackup.exe in the local Firebird installation.';
       Exit;
    end;
    if not NormalizeDirectoryPath(ARequest.DestinationPath, DestinationPath) then begin
-      Result.ErrorMessage := 'El directorio de destino no existe o no es v'#225'lido.';
+      Result.ErrorMessage := 'The destination directory does not exist or is invalid.';
       Exit;
    end;
 
@@ -230,10 +230,10 @@ begin
        (TFile.GetSize(Result.BackupFilePath) = 0)) then begin
       Result.Success := False;
       Result.ErrorMessage :=
-         'nbackup finaliz'#243' correctamente, pero no se gener'#243' el archivo de copia.';
+         'nbackup completed successfully, but the backup file was not generated.';
    end
    else if not Result.Success then begin
-      Result.ErrorMessage := 'nbackup finaliz'#243' con c'#243'digo ' +
+      Result.ErrorMessage := 'nbackup exited with code ' +
          IntToStr(Result.ExitCode) + '.';
    end;
 end;
@@ -257,34 +257,34 @@ begin
 
    if not FileExists(AExecutablePath) then begin
       Result.ErrorMessage :=
-         'No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.';
+         'Could not find nbackup.exe in the local Firebird installation.';
       Exit;
    end;
    if Trim(ARestoredDatabasePath) = '' then begin
-      Result.ErrorMessage := 'No se indic'#243' el archivo de base de datos de destino.';
+      Result.ErrorMessage := 'The destination database file was not specified.';
       Exit;
    end;
    if FileExists(ARestoredDatabasePath) then begin
-      Result.ErrorMessage := 'El archivo de destino ya existe.';
+      Result.ErrorMessage := 'The destination file already exists.';
       Exit;
    end;
    TargetDirectory := TPath.GetDirectoryName(ARestoredDatabasePath);
    if (TargetDirectory = '') or (not TDirectory.Exists(TargetDirectory)) then begin
-      Result.ErrorMessage := 'El directorio de destino no existe o no es v'#225'lido.';
+      Result.ErrorMessage := 'The destination directory does not exist or is invalid.';
       Exit;
    end;
    if Length(ABackupFiles) = 0 then begin
-      Result.ErrorMessage := 'No hay archivos de copia para restaurar.';
+      Result.ErrorMessage := 'There are no backup files to restore.';
       Exit;
    end;
    for Index := Low(ABackupFiles) to High(ABackupFiles) do begin
       if not FileExists(ABackupFiles[Index]) then begin
-         Result.ErrorMessage := 'No se encontr'#243' el archivo de copia: ' +
+         Result.ErrorMessage := 'Backup file was not found: ' +
             ABackupFiles[Index];
          Exit;
       end;
       if TFile.GetSize(ABackupFiles[Index]) = 0 then begin
-         Result.ErrorMessage := 'El archivo de copia est'#225' vac'#237'o: ' +
+         Result.ErrorMessage := 'The backup file is empty: ' +
             ABackupFiles[Index];
          Exit;
       end;
@@ -320,10 +320,10 @@ begin
        (TFile.GetSize(ARestoredDatabasePath) = 0)) then begin
       Result.Success := False;
       Result.ErrorMessage :=
-         'nbackup finaliz'#243' correctamente, pero no se gener'#243' la base de datos.';
+         'nbackup completed successfully, but the database was not generated.';
    end
    else if not Result.Success then begin
-      Result.ErrorMessage := 'nbackup finaliz'#243' con c'#243'digo ' +
+      Result.ErrorMessage := 'nbackup exited with code ' +
          IntToStr(Result.ExitCode) + '.';
    end;
 end;
@@ -350,7 +350,7 @@ begin
       if Result <> '' then begin
          Result := Result + sLineBreak;
       end;
-      Result := Result + 'C'#243'digo de salida: ' +
+      Result := Result + 'Exit code: ' +
          IntToStr(AResult.ExitCode);
    end;
 end;
@@ -378,7 +378,7 @@ begin
       if Result <> '' then begin
          Result := Result + sLineBreak;
       end;
-      Result := Result + 'C'#243'digo de salida: ' +
+      Result := Result + 'Exit code: ' +
          IntToStr(AResult.ExitCode);
    end;
 end;
@@ -421,12 +421,12 @@ begin
 
    if not FileExists(AIsqlPath) then begin
       Result.ErrorMessage :=
-         'No se encontr'#243' isql.exe en la instalaci'#243'n local de Firebird.';
+         'Could not find isql.exe in the local Firebird installation.';
       Exit;
    end;
    if Trim(ADatabasePath) = '' then begin
       Result.ErrorMessage :=
-         'No se ha indicado la base de datos para comprobar la conexi'#243'n.';
+         'The database to check the connection was not specified.';
       Exit;
    end;
    if not ValidateFirebirdCredential(ACredential, CredentialError) then begin
@@ -444,7 +444,7 @@ begin
       if not TryWriteSqlScript(ExtractFilePath(ParamStr(0)), AScriptText,
          ScriptFile) then begin
          Result.ErrorMessage :=
-            'No se pudo preparar la comprobaci'#243'n de conexi'#243'n.';
+            'Could not prepare the connection check.';
          Exit;
       end;
    end;
@@ -510,7 +510,7 @@ begin
       end;
       if not Result.Success then begin
          Result.ErrorMessage :=
-            'No se pudo comprobar la conexi'#243'n con Firebird.';
+            'Could not check the connection to Firebird.';
       end;
    finally
       if (ScriptFile <> '') and FileExists(ScriptFile) then begin
@@ -570,9 +570,9 @@ begin
    Result := RunIsqlScriptCheck(AIsqlPath, ADatabasePath,
       BuildRestoredDatabaseCheckScript, ACredential);
    if (not Result.Success) and
-      (Result.ErrorMessage = 'No se pudo comprobar la conexi'#243'n con Firebird.') then begin
+      (Result.ErrorMessage = 'Could not check the connection to Firebird.') then begin
       Result.ErrorMessage :=
-         'No se pudo comprobar la base de datos restaurada con Firebird.';
+         'Could not check the restored database with Firebird.';
    end;
 end;
 

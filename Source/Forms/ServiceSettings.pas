@@ -46,7 +46,7 @@ begin
    except
       on E: Exception do begin
          MessageBox(Handle,
-            PChar(Localize('No se pudo guardar la configuraci'#243'n del servicio.') +
+            PChar(Localize('Could not save the service settings.') +
                sLineBreak + sLineBreak + E.Message),
             'FirebirdBackups', MB_OK or MB_ICONERROR);
          Exit;
@@ -66,7 +66,7 @@ begin
    Settings := FConfigurationDatabase.GetServiceSettings;
    ServiceCheckBox.Checked := Settings.Enabled;
    Status := QueryBackupService;
-   StatusLabel.Caption := Localize('Estado actual: ') +
+   StatusLabel.Caption := Localize('Current status: ') +
       ServiceStateText(Status);
 end;
 

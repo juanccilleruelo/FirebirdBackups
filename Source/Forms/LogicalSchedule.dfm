@@ -1,7 +1,7 @@
 object LogicalScheduleForm: TLogicalScheduleForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Configuraci'#243'n de copias l'#243'gicas'
+  Caption = 'Logical backup settings'
   ClientHeight = 580
   ClientWidth = 620
   Color = clBtnFace
@@ -19,7 +19,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Width = 580
     Height = 20
     AutoSize = False
-    Caption = 'Base de datos:'
+    Caption = 'Database:'
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clWindowText
@@ -48,7 +48,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Top = 62
     Width = 220
     Height = 21
-    Caption = 'Copias l'#243'gicas activadas'
+    Caption = 'Logical backups enabled'
     TabOrder = 0
   end
   object CredentialsStatusLabel: TLabel
@@ -58,7 +58,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Height = 18
     Alignment = taRightJustify
     AutoSize = False
-    Caption = 'Sin credenciales guardadas'
+    Caption = 'No stored credentials'
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clGrayText
@@ -72,7 +72,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Top = 60
     Width = 130
     Height = 25
-    Caption = 'Credenciales...'
+    Caption = 'Credentials...'
     TabOrder = 1
     OnClick = CredentialsButtonClick
   end
@@ -83,7 +83,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Height = 16
     AutoSize = False
     Caption = 
-      'Si las copias l'#243'gicas est'#225'n desactivadas no se ejecutar'#225'n copias programadas con gbak.'
+      'If logical backups are disabled, scheduled backups with gbak will not run.'
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clGrayText
@@ -97,14 +97,14 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Top = 112
     Width = 580
     Height = 182
-    Caption = 'Programaci'#243'n'
+    Caption = 'Scheduling'
     TabOrder = 2
     object WeeklyRadioButton: TRadioButton
       Left = 16
       Top = 28
       Width = 100
       Height = 21
-      Caption = 'Semanal'
+      Caption = 'Weekly'
       TabOrder = 0
       OnClick = FrequencyChange
     end
@@ -113,7 +113,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
       Top = 28
       Width = 100
       Height = 21
-      Caption = 'Mensual'
+      Caption = 'Monthly'
       TabOrder = 1
       OnClick = FrequencyChange
     end
@@ -122,7 +122,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
       Top = 62
       Width = 120
       Height = 16
-      Caption = 'D'#237'a de la semana:'
+      Caption = 'Day of week:'
     end
     object WeekdayCombo: TComboBox
       Left = 140
@@ -137,7 +137,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
       Top = 96
       Width = 120
       Height = 16
-      Caption = 'D'#237'a del mes:'
+      Caption = 'Day of month:'
     end
     object DayOfMonthCombo: TComboBox
       Left = 140
@@ -152,7 +152,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
       Top = 62
       Width = 40
       Height = 16
-      Caption = 'Hora:'
+      Caption = 'Time:'
     end
     object TimePicker: TDateTimePicker
       Left = 370
@@ -168,7 +168,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
       Top = 136
       Width = 120
       Height = 27
-      Caption = 'Ejecutar ahora'
+      Caption = 'Run now'
       TabOrder = 5
       OnClick = RunNowButtonClick
     end
@@ -179,7 +179,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
       Height = 30
       AutoSize = False
       Caption = 
-        'Si el d'#237'a del mes no existe, se ejecutar'#225' el '#250'ltimo d'#237'a del mes.'
+        'If the day of month does not exist, the last day of the month will be used.'
       EllipsisPosition = epEndEllipsis
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clGrayText
@@ -194,7 +194,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Top = 306
     Width = 580
     Height = 72
-    Caption = 'Directorio de destino'
+    Caption = 'Destination directory'
     TabOrder = 3
     object DestinationEdit: TEdit
       Left = 16
@@ -209,7 +209,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
       Top = 26
       Width = 94
       Height = 25
-      Caption = 'Examinar...'
+      Caption = 'Browse...'
       TabOrder = 1
       OnClick = BrowseDestinationButtonClick
     end
@@ -219,14 +219,14 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Top = 390
     Width = 580
     Height = 78
-    Caption = 'Retenci'#243'n'
+    Caption = 'Retention'
     TabOrder = 4
     object RetentionLabel: TLabel
       Left = 16
       Top = 26
       Width = 230
       Height = 16
-      Caption = 'Copias l'#243'gicas a conservar:'
+      Caption = 'Logical backups to keep:'
     end
     object RetentionEdit: TEdit
       Left = 254
@@ -242,7 +242,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
       Width = 548
       Height = 16
       AutoSize = False
-      Caption = 'N'#250'mero de copias l'#243'gicas completas que se conservar'#225'n.'
+      Caption = 'Number of complete logical backups to keep.'
       EllipsisPosition = epEndEllipsis
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clGrayText
@@ -258,7 +258,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Width = 580
     Height = 18
     AutoSize = False
-    Caption = 'Listo'
+    Caption = 'Ready'
     EllipsisPosition = epEndEllipsis
   end
   object BackupProgressBar: TProgressBar
@@ -274,7 +274,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Top = 536
     Width = 84
     Height = 27
-    Caption = 'Aceptar'
+    Caption = 'OK'
     Default = True
     TabOrder = 5
     OnClick = AcceptButtonClick
@@ -284,7 +284,7 @@ object LogicalScheduleForm: TLogicalScheduleForm
     Top = 536
     Width = 84
     Height = 27
-    Caption = 'Cancelar'
+    Caption = 'Cancel'
     Cancel = True
     ModalResult = 2
     TabOrder = 6

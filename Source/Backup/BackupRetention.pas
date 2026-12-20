@@ -66,23 +66,23 @@ var
    Listed    : Integer;
 begin
    if AMethod = bmGbak then begin
-      Result := 'La retenci'#243'n l'#243'gica se reducir'#225' de ' +
-         IntToStr(AOldRetention) + ' a ' + IntToStr(ANewRetention) +
-         ' copias.' + sLineBreak + sLineBreak +
-         'Copias l'#243'gicas que se eliminar'#225'n del destino ' + ADestination +
+      Result := 'Logical retention will be reduced from ' +
+         IntToStr(AOldRetention) + ' to ' + IntToStr(ANewRetention) +
+         ' copies.' + sLineBreak + sLineBreak +
+         'Logical backups that will be deleted from destination ' + ADestination +
          ': ' + IntToStr(APreview.ChainsSelected) + '.';
    end
    else begin
-      Result := 'La retenci'#243'n f'#237'sica se reducir'#225' de ' +
-         IntToStr(AOldRetention) + ' a ' + IntToStr(ANewRetention) +
-         ' cadenas.' + sLineBreak + sLineBreak +
-         'Cadenas que se eliminar'#225'n del destino ' + ADestination +
+      Result := 'Physical retention will be reduced from ' +
+         IntToStr(AOldRetention) + ' to ' + IntToStr(ANewRetention) +
+         ' chains.' + sLineBreak + sLineBreak +
+         'Chains that will be deleted from destination ' + ADestination +
          ': ' + IntToStr(APreview.ChainsSelected) + '.';
    end;
 
    FileCount := Length(APreview.AffectedFiles);
    if FileCount > 0 then begin
-      Result := Result + sLineBreak + sLineBreak + 'Archivos afectados:';
+      Result := Result + sLineBreak + sLineBreak + 'Affected files:';
       Listed := FileCount;
       if Listed > CMaxListedRetentionFiles then begin
          Listed := CMaxListedRetentionFiles;
@@ -91,24 +91,24 @@ begin
          Result := Result + sLineBreak + '  ' + APreview.AffectedFiles[Index];
       end;
       if Listed < FileCount then begin
-         Result := Result + sLineBreak + '  ... y ' +
-            IntToStr(FileCount - Listed) + ' archivos m'#225's.';
+         Result := Result + sLineBreak + '  ... and ' +
+            IntToStr(FileCount - Listed) + ' more files.';
       end;
    end
    else begin
       Result := Result + sLineBreak + sLineBreak +
-         'No hay archivos existentes que eliminar.';
+         'There are no existing files to delete.';
    end;
 
    if APreview.FilesMissing > 0 then begin
-      Result := Result + sLineBreak + 'Adem'#225's, ' +
+      Result := Result + sLineBreak + 'Also, ' +
          IntToStr(APreview.FilesMissing) +
-         ' archivo(s) de las copias ya no existen.';
+         ' backup file(s) no longer exist.';
    end;
    Result := Result + sLineBreak + sLineBreak +
-      'Los archivos se eliminar'#225'n definitivamente del disco.' +
+      'The files will be permanently deleted from disk.' +
       sLineBreak + sLineBreak +
-      #191'Es consciente de que se perder'#225'n estas copias?';
+      'Are you sure you want to lose these backups?';
 end;
 
 function NormalizeDirectory(const APath: string): string;
@@ -217,12 +217,12 @@ begin
    Destination := NormalizeDirectory(ADestinationPath);
    if Destination = '' then begin
       Result.ErrorMessage :=
-         'El directorio de destino de la retenci'#243'n no es v'#225'lido.';
+         'The retention destination directory is not valid.';
       Exit;
    end;
    if ARetentionChains < 1 then begin
       Result.ErrorMessage :=
-         'El n'#250'mero de cadenas a conservar no es v'#225'lido.';
+         'The number of chains to keep is not valid.';
       Exit;
    end;
 
@@ -268,7 +268,7 @@ begin
          if not IsSafeBackupFile(ChainRuns[RunIndex].BackupFilePath,
             Destination, bmNBackup) then begin
             Result.ErrorMessage :=
-               'Ruta de copia no v'#225'lida: ' +
+               'Invalid backup path: ' +
                ChainRuns[RunIndex].BackupFilePath;
             Break;
          end;
@@ -296,7 +296,7 @@ begin
                TFile.Delete(ChainRuns[RunIndex].BackupFilePath);
                if FileExists(ChainRuns[RunIndex].BackupFilePath) then begin
                   Result.ErrorMessage :=
-                     'No se pudo eliminar "' +
+                     'Could not delete "' +
                      ChainRuns[RunIndex].BackupFilePath + '".';
                   Break;
                end;
@@ -306,7 +306,7 @@ begin
             except
                on E: Exception do begin
                   Result.ErrorMessage :=
-                     'No se pudo eliminar "' +
+                     'Could not delete "' +
                      ChainRuns[RunIndex].BackupFilePath + '": ' + E.Message;
                   Break;
                end;
@@ -325,7 +325,7 @@ begin
       except
          on E: Exception do begin
             Result.ErrorMessage :=
-               'No se pudieron marcar las copias como retiradas: ' + E.Message;
+               'Could not mark backups as retired: ' + E.Message;
             Break;
          end;
       end;
@@ -351,12 +351,12 @@ begin
    Destination := NormalizeDirectory(ADestinationPath);
    if Destination = '' then begin
       Result.ErrorMessage :=
-         'El directorio de destino de la retenci'#243'n no es v'#225'lido.';
+         'The retention destination directory is not valid.';
       Exit;
    end;
    if ARetentionCopies < 1 then begin
       Result.ErrorMessage :=
-         'El n'#250'mero de copias a conservar no es v'#225'lido.';
+         'The number of copies to keep is not valid.';
       Exit;
    end;
 
@@ -381,7 +381,7 @@ begin
       Run := LogicalRuns[Index];
       if not IsSafeBackupFile(Run.BackupFilePath, Destination, bmGbak) then begin
          Result.ErrorMessage :=
-            'Ruta de copia no v'#225'lida: ' + Run.BackupFilePath;
+            'Invalid backup path: ' + Run.BackupFilePath;
          Break;
       end;
 
@@ -401,7 +401,7 @@ begin
             TFile.Delete(Run.BackupFilePath);
             if FileExists(Run.BackupFilePath) then begin
                Result.ErrorMessage :=
-                  'No se pudo eliminar "' + Run.BackupFilePath + '".';
+                  'Could not delete "' + Run.BackupFilePath + '".';
                Break;
             end;
             Inc(Result.FilesDeleted);
@@ -409,7 +409,7 @@ begin
          except
             on E: Exception do begin
                Result.ErrorMessage :=
-                  'No se pudo eliminar "' + Run.BackupFilePath + '": ' +
+                  'Could not delete "' + Run.BackupFilePath + '": ' +
                   E.Message;
                Break;
             end;
@@ -425,7 +425,7 @@ begin
       except
          on E: Exception do begin
             Result.ErrorMessage :=
-               'No se pudo marcar la copia como retirada: ' + E.Message;
+               'Could not mark the backup as retired: ' + E.Message;
             Break;
          end;
       end;
@@ -457,7 +457,7 @@ begin
       end;
    end;
    if not SelectedFound then begin
-      Result.ErrorMessage := 'No se encontr'#243' la copia seleccionada.';
+      Result.ErrorMessage := 'The selected backup was not found.';
       Exit;
    end;
 
@@ -477,7 +477,7 @@ begin
          NormalizeDirectory(Target[Index].DestinationPath),
          Target[Index].BackupMethod) then begin
          Result.ErrorMessage :=
-            'Ruta de copia no v'#225'lida: ' + Target[Index].BackupFilePath;
+            'Invalid backup path: ' + Target[Index].BackupFilePath;
          Exit;
       end;
    end;
@@ -488,7 +488,7 @@ begin
             TFile.Delete(Target[Index].BackupFilePath);
             if FileExists(Target[Index].BackupFilePath) then begin
                Result.ErrorMessage :=
-                  'No se pudo eliminar "' +
+                  'Could not delete "' +
                   Target[Index].BackupFilePath + '".';
                Exit;
             end;
@@ -498,7 +498,7 @@ begin
          except
             on E: Exception do begin
                Result.ErrorMessage :=
-                  'No se pudo eliminar "' +
+                  'Could not delete "' +
                   Target[Index].BackupFilePath + '": ' + E.Message;
                Exit;
             end;
@@ -521,7 +521,7 @@ begin
       except
          on E: Exception do begin
             Result.ErrorMessage :=
-               'No se pudieron marcar las copias como retiradas: ' + E.Message;
+               'Could not mark backups as retired: ' + E.Message;
             Exit;
          end;
       end;
@@ -664,10 +664,10 @@ begin
       Severity := CActivitySeverityError;
       if AMethod = bmGbak then begin
          MessageText :=
-            'La limpieza de retenci'#243'n l'#243'gica ha fallado.';
+            'Logical retention cleanup failed.';
       end
       else begin
-         MessageText := 'La limpieza de retenci'#243'n ha fallado.';
+         MessageText := 'Retention cleanup failed.';
       end;
       Detail := ACleanupResult.ErrorMessage;
    end
@@ -684,19 +684,19 @@ begin
          Severity := CActivitySeveritySuccess;
       end;
       if AMethod = bmGbak then begin
-         UnitText := 'copia(s) l'#243'gica(s)';
+         UnitText := 'logical backup(s)';
       end
       else begin
          UnitText := 'cadena(s)';
       end;
       MessageText := Format(
-         'Limpieza de retenci'#243'n completada: %d %s retirada(s), ' +
-         '%d archivo(s) eliminado(s).',
+         'Retention cleanup completed: %d %s retired, ' +
+         '%d file(s) deleted.',
          [ACleanupResult.ChainsRetired, UnitText,
           ACleanupResult.FilesDeleted]);
       if ACleanupResult.FilesMissing > 0 then begin
          MessageText := MessageText + Format(
-            ' Archivos ausentes: %d.', [ACleanupResult.FilesMissing]);
+            ' Missing files: %d.', [ACleanupResult.FilesMissing]);
       end;
       Detail := '';
    end;

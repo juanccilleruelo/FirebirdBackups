@@ -102,10 +102,20 @@ const
 function OperationName(ALevel: Integer): string;
 begin
    if ALevel = 0 then begin
-      Result := 'completa';
+      Result := 'full';
    end
    else begin
       Result := 'incremental';
+   end;
+end;
+
+function OperationTitle(ALevel: Integer): string;
+begin
+   if ALevel = 0 then begin
+      Result := 'Full backup';
+   end
+   else begin
+      Result := 'Incremental backup';
    end;
 end;
 
@@ -164,7 +174,7 @@ var
 begin
    DirectoryDialog := TFileOpenDialog.Create(Self);
    try
-      DirectoryDialog.Title := Localize('Seleccionar directorio de destino');
+      DirectoryDialog.Title := Localize('Select destination directory');
       DirectoryDialog.Options := [fdoPickFolders, fdoPathMustExist,
          fdoForceFileSystem];
       CurrentDirectory := Trim(DestinationEdit.Text);
@@ -231,7 +241,7 @@ begin
          ShowError(ErrorMessage);
       end
       else begin
-         ShowError('No se pudieron cargar las credenciales guardadas.');
+         ShowError('Could not load the stored credentials.');
       end;
       Exit;
    end;
@@ -259,15 +269,15 @@ begin
    end;
 
    if not GetDestinationPath(DestinationPath) then begin
-      LogNotExecuted(ALevel, 'no hay directorio de destino.');
-      ShowError('Debe indicar un directorio de destino antes de ejecutar la copia.');
+      LogNotExecuted(ALevel, 'there is no destination directory.');
+      ShowError('You must specify a destination directory before running the backup.');
       Exit;
    end;
    DestinationPath := NormalizeDirectory(DestinationPath);
    if not TDirectory.Exists(DestinationPath) then begin
       LogNotExecuted(ALevel,
-         'el directorio de destino no existe.', CActivitySeverityError);
-      ShowError('El directorio de destino no existe. Revise la ruta antes de ejecutar la copia.');
+         'the destination directory does not exist.', CActivitySeverityError);
+      ShowError('The destination directory does not exist. Check the path before running the backup.');
       Exit;
    end;
 
@@ -275,14 +285,14 @@ begin
    EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
       ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
-      LogNotExecuted(ALevel, 'el servidor Firebird no est'#225' en ejecuci'#243'n.');
-      ShowError('El servidor Firebird no est'#225' en ejecuci'#243'n.');
+      LogNotExecuted(ALevel, 'the Firebird server is not running.');
+      ShowError('The Firebird server is not running.');
       Exit;
    end;
    if (not EnvironmentStatus.NbackupInstalled) or
       (EnvironmentStatus.NbackupPath = '') then begin
-      LogNotExecuted(ALevel, 'no se encontr'#243' nbackup.exe.');
-      ShowError('No se encontr'#243' nbackup.exe en la instalaci'#243'n local de Firebird.');
+      LogNotExecuted(ALevel, 'nbackup.exe was not found.');
+      ShowError('Could not find nbackup.exe in the local Firebird installation.');
       Exit;
    end;
 
@@ -291,18 +301,18 @@ begin
       if (not FConfigurationDatabase.GetLatestSuccessfulFullBackup(FDatabaseId, BaseRun)) or
          (not FileExists(BaseRun.BackupFilePath)) or
          (not SameText(NormalizeDirectory(BaseRun.DestinationPath), DestinationPath)) then begin
-         LogNotExecuted(ALevel, 'no hay una copia completa previa v'#225'lida.');
-         ShowError('No hay una copia completa previa en el destino seleccionado. ' +
-            'Ejecute primero una copia completa antes de lanzar una incremental.');
+         LogNotExecuted(ALevel, 'there is no valid previous full backup.');
+         ShowError('There is no previous full backup in the selected destination. ' +
+            'Run a full backup first before launching an incremental one.');
          Exit;
       end;
    end;
 
    if (not GetLocalFileSize(FDatabasePath, SourceSize)) or (SourceSize <= 0) then begin
       LogNotExecuted(ALevel,
-         'no se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.',
+         'could not determine the database size to check free space.',
          CActivitySeverityError);
-      ShowError('No se pudo determinar el tama'#241'o de la base de datos para comprobar el espacio libre.');
+      ShowError('Could not determine the database size to check free space.');
       Exit;
    end;
    DestinationError := CheckDestinationReady(DestinationPath, SourceSize);
@@ -314,7 +324,7 @@ begin
 
    if not EnsureCredentials(Credential) then begin
       LogNotExecuted(ALevel,
-         'no se proporcionaron credenciales v'#225'lidas.');
+         'valid credentials were not provided.');
       Exit;
    end;
 
@@ -330,8 +340,8 @@ begin
 
    if not TryBeginBackup(FDatabaseId, bmNBackup, ALevel, FDatabaseName,
       FDatabasePath) then begin
-      LogNotExecuted(ALevel, 'ya hay otra copia en curso.');
-      ShowError('Ya hay una copia en curso para esta base de datos.');
+      LogNotExecuted(ALevel, 'there is already another backup in progress.');
+      ShowError('There is already a backup in progress for this database.');
       Exit;
    end;
 
@@ -339,10 +349,10 @@ begin
    FCompletionUntil := 0;
    FProgressCaptionShown := False;
    if ALevel = 0 then begin
-      StatusLabel.Caption := Localize('Ejecutando copia completa...');
+      StatusLabel.Caption := Localize('Running full backup...');
    end
    else begin
-      StatusLabel.Caption := Localize('Ejecutando copia incremental...');
+      StatusLabel.Caption := Localize('Running incremental backup...');
    end;
 
    try
@@ -393,7 +403,7 @@ begin
                            Recorded := True;
                         except
                            on E: Exception do begin
-                              ShowError('La copia ha terminado, pero no se pudo registrar: ' +
+                              ShowError('The backup finished, but it could not be recorded: ' +
                                  E.Message);
                            end;
                         end;
@@ -402,15 +412,15 @@ begin
                            if BackupResult.Success then begin
                               FConfigurationDatabase.AddActivityLog(FDatabaseId,
                                  FDatabaseName, CActivitySeveritySuccess,
-                                 'backup', 'Copia ' + OperationName(ALevel) +
-                                 ' realizada correctamente.',
+                                 'backup', OperationTitle(ALevel) +
+                                 ' completed successfully.',
                                  BackupResult.BackupFilePath, 0);
                            end
                            else begin
                               FConfigurationDatabase.AddActivityLog(FDatabaseId,
                                  FDatabaseName, CActivitySeverityError,
-                                 'backup', 'La copia ' + OperationName(ALevel) +
-                                 ' ha fallado.', DiagnosticText, 0);
+                                 'backup', 'The backup ' + OperationName(ALevel) +
+                                 ' failed.', DiagnosticText, 0);
                            end;
                            if BackupResult.Success and (ALevel = 0) and Recorded then begin
                               CurrentSchedule :=
@@ -426,8 +436,8 @@ begin
                            end;
                         except
                            on E: Exception do begin
-                              ShowError('No se pudo registrar el resultado o aplicar la ' +
-                                 'retenci'#243'n: ' + E.Message);
+                              ShowError('Could not record the result or apply the ' +
+                                 'retention: ' + E.Message);
                            end;
                         end;
                         if BackupResult.Success then begin
@@ -436,12 +446,12 @@ begin
                            FProgressCaptionShown := False;
                            BackupProgressBar.Position := 100;
                            BackupProgressBar.Visible := True;
-         StatusLabel.Caption := Localize('Copia completada');
+         StatusLabel.Caption := Localize('Backup completed');
                         end
                         else begin
                            FCompletionUntil := 0;
-         StatusLabel.Caption := Localize('La copia ha fallado.');
-                           FailureText := 'No se pudo realizar la copia.';
+         StatusLabel.Caption := Localize('The backup failed.');
+                           FailureText := 'Could not perform the backup.';
                            if DiagnosticText <> '' then begin
                               FailureText := FailureText + sLineBreak + sLineBreak +
                                  DiagnosticText;
@@ -450,7 +460,7 @@ begin
                         end;
                      except
                         on E: Exception do begin
-                           ShowError('Error al finalizar la copia: ' + E.Message);
+                           ShowError('Error while finishing the backup: ' + E.Message);
                         end;
                      end;
                   finally
@@ -465,8 +475,8 @@ begin
          EndBackup(FDatabaseId);
          SetBackupRunning(False);
          LogNotExecuted(ALevel,
-            'no se pudo iniciar el proceso: ' + E.Message);
-         ShowError('No se pudo iniciar la copia: ' + E.Message);
+            'could not start the process: ' + E.Message);
+         ShowError('Could not start the backup: ' + E.Message);
       end;
    end;
 end;
@@ -480,12 +490,12 @@ begin
    try
       FConfigurationDatabase.AddActivityLog(FDatabaseId, FDatabaseName,
          ASeverity, 'backup',
-         'Copia ' + OperationName(ALevel) + ' no ejecutada: ' + AReason,
+         OperationTitle(ALevel) + ' not executed: ' + AReason,
          '', 0);
    except
       on E: Exception do begin
          StatusLabel.Caption :=
-            Localize('No se pudo registrar el intento: ') + E.Message;
+            Localize('Could not record the attempt: ') + E.Message;
       end;
    end;
 end;
@@ -509,12 +519,12 @@ begin
    FCompletionUntil := 0;
    FProgressCaptionShown := False;
 
-   DatabaseLabel.Caption := Localize('Base de datos: ') + FDatabaseName;
+   DatabaseLabel.Caption := Localize('Database: ') + FDatabaseName;
    DatabasePathLabel.Caption := FDatabasePath;
    PopulateWeekdays;
    LoadSchedule;
    UpdateCredentialsStatus;
-   StatusLabel.Caption := Localize('Listo');
+   StatusLabel.Caption := Localize('Ready');
    ProgressTimer.Enabled := True;
    UpdateBackupProgress;
 end;
@@ -555,13 +565,13 @@ end;
 procedure TScheduleForm.PopulateWeekdays;
 begin
    FullWeekdayCombo.Items.Clear;
-   FullWeekdayCombo.Items.Add(Localize('Lunes'));
-   FullWeekdayCombo.Items.Add(Localize('Martes'));
-   FullWeekdayCombo.Items.Add(Localize('Mi'#233'rcoles'));
-   FullWeekdayCombo.Items.Add(Localize('Jueves'));
-   FullWeekdayCombo.Items.Add(Localize('Viernes'));
-   FullWeekdayCombo.Items.Add(Localize('S'#225'bado'));
-   FullWeekdayCombo.Items.Add(Localize('Domingo'));
+   FullWeekdayCombo.Items.Add(Localize('Monday'));
+   FullWeekdayCombo.Items.Add(Localize('Tuesday'));
+   FullWeekdayCombo.Items.Add(Localize('Wednesday'));
+   FullWeekdayCombo.Items.Add(Localize('Thursday'));
+   FullWeekdayCombo.Items.Add(Localize('Friday'));
+   FullWeekdayCombo.Items.Add(Localize('Saturday'));
+   FullWeekdayCombo.Items.Add(Localize('Sunday'));
 end;
 
 procedure TScheduleForm.RunFullNowButtonClick(Sender: TObject);
@@ -593,20 +603,20 @@ var
 begin
    Result := False;
    if FullWeekdayCombo.ItemIndex < 0 then begin
-      ShowError('Seleccione el d'#237'a de la semana para la copia completa.');
+      ShowError('Select the day of the week for the full backup.');
       Exit;
    end;
 
    RetentionText := Trim(RetentionEdit.Text);
    if not TryStrToInt(RetentionText, Retention) or (Retention < 1) then begin
-      ShowError('Indique un n'#250'mero v'#225'lido de cadenas a conservar.');
+      ShowError('Enter a valid number of chains to keep.');
       RetentionEdit.SetFocus;
       Exit;
    end;
 
    Destination := Trim(DestinationEdit.Text);
    if ActiveCheckBox.Checked and (Destination = '') then begin
-      ShowError('Debe indicar un directorio de destino para activar la agenda.');
+      ShowError('You must specify a destination directory to enable the schedule.');
       DestinationEdit.SetFocus;
       Exit;
    end;
@@ -619,14 +629,14 @@ begin
       (Destination <> '');
    if CleanupNeeded then begin
       if IsDatabaseOperationActive(FDatabaseId) then begin
-         ShowError('No se puede cambiar la retenci'#243'n mientras hay una ' +
-            'operaci'#243'n en curso para esta base de datos.');
+         ShowError('Cannot change retention while there is an ' +
+            'operation in progress for this database.');
          Exit;
       end;
       Preview := PerformRetentionCleanup(FConfigurationDatabase,
          FDatabaseId, Destination, Retention, True);
       if Preview.ErrorMessage <> '' then begin
-         ShowError('No se pudo preparar la limpieza de retenci'#243'n: ' +
+         ShowError('Could not prepare the retention cleanup: ' +
             Preview.ErrorMessage);
          Exit;
       end;
@@ -638,16 +648,16 @@ begin
             Exit;
          end;
          if MessageBox(Handle,
-            PChar(Localize(#191'Desea continuar y aplicar la nueva retenci'#243'n ahora?' +
+            PChar(Localize('Do you want to continue and apply the new retention now?' +
                sLineBreak + sLineBreak +
-               'Las copias indicadas se eliminar'#225'n definitivamente.')),
+               'The indicated backups will be permanently deleted.')),
             CFirebirdBackupsCaption,
             MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) <> IDYES then begin
             Exit;
          end;
          if IsDatabaseOperationActive(FDatabaseId) then begin
-            ShowError('No se puede aplicar la retenci'#243'n mientras hay una ' +
-               'operaci'#243'n en curso para esta base de datos.');
+            ShowError('Cannot apply retention while there is an ' +
+               'operation in progress for this database.');
             Exit;
          end;
       end
@@ -666,8 +676,8 @@ begin
    LockHandle := 0;
    if CleanupNeeded then begin
       if not TryAcquireDatabaseLock(FDatabaseId, LockHandle) then begin
-         ShowError('No se puede aplicar la retenci'#243'n mientras hay una ' +
-            'operaci'#243'n en curso para esta base de datos.');
+         ShowError('Cannot apply retention while there is an ' +
+            'operation in progress for this database.');
          Exit;
       end;
    end;
@@ -676,7 +686,7 @@ begin
          FConfigurationDatabase.SaveBackupSchedule(Schedule);
       except
          on E: Exception do begin
-            ShowError('No se pudo guardar la configuraci'#243'n: ' + E.Message);
+            ShowError('Could not save the configuration: ' + E.Message);
             Exit;
          end;
       end;
@@ -688,7 +698,7 @@ begin
          PruneRetiredBackupHistory(FConfigurationDatabase, FDatabaseId,
             Retention);
          if CleanupResult.ErrorMessage <> '' then begin
-            ShowError('No se pudo completar la limpieza de retenci'#243'n: ' +
+            ShowError('Could not complete the retention cleanup: ' +
                CleanupResult.ErrorMessage);
          end;
       end;
@@ -706,7 +716,7 @@ begin
    if FBackupRunning then begin
       CanClose := False;
       MessageBox(Handle,
-         PChar(Localize('Espere a que termine la copia en curso.')),
+         PChar(Localize('Wait for the backup in progress to finish.')),
          CFirebirdBackupsCaption, MB_OK or MB_ICONINFORMATION);
    end;
 end;
@@ -745,25 +755,25 @@ begin
       BackupProgressBar.Position := Progress.Percent;
       BackupProgressBar.Visible := True;
       if (not FBackupRunning) and (not FProgressCaptionShown) then begin
-         StatusLabel.Caption := Localize('Copia ' +
-            OperationName(Progress.Level) + ' en curso...');
+         StatusLabel.Caption := Localize(OperationTitle(Progress.Level) +
+            ' in progress...');
          FProgressCaptionShown := True;
       end;
    end
    else if (FCompletionUntil > 0) and (Now < FCompletionUntil) then begin
       BackupProgressBar.Position := 100;
       BackupProgressBar.Visible := True;
-      StatusLabel.Caption := Localize('Copia completada');
+      StatusLabel.Caption := Localize('Backup completed');
    end
    else begin
       if FCompletionUntil > 0 then begin
          FCompletionUntil := 0;
-         StatusLabel.Caption := Localize('Listo');
+         StatusLabel.Caption := Localize('Ready');
       end;
       BackupProgressBar.Visible := False;
       BackupProgressBar.Position := 0;
       if FProgressCaptionShown then begin
-         StatusLabel.Caption := Localize('Listo');
+         StatusLabel.Caption := Localize('Ready');
          FProgressCaptionShown := False;
       end;
    end;
@@ -778,10 +788,10 @@ begin
       case Credential.AuthType of
          fatServer:
             CredentialsStatusLabel.Caption :=
-               Localize('Servidor: ') + Credential.UserName;
+               Localize('Server: ') + Credential.UserName;
          fatFile:
             CredentialsStatusLabel.Caption :=
-               Localize('Fichero: ') + Credential.UserName;
+               Localize('File: ') + Credential.UserName;
          fatWindows:
             CredentialsStatusLabel.Caption :=
                Localize('Windows: ') + Credential.UserName;
@@ -789,11 +799,11 @@ begin
    end
    else if ErrorMessage <> '' then begin
       CredentialsStatusLabel.Caption :=
-         Localize('No se pudieron leer las credenciales');
+         Localize('Could not read the credentials');
    end
    else begin
       CredentialsStatusLabel.Caption :=
-         Localize('Sin credenciales guardadas');
+         Localize('No stored credentials');
    end;
 end;
 

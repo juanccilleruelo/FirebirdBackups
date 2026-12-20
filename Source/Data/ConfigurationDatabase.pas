@@ -104,6 +104,7 @@ type
     FDatabaseFileName: string;
     FConnection: TFDConnection;
     procedure BackfillBackupSchedules;
+    procedure ApplyServiceModeDefault;
     procedure CreateSchema;
     procedure EnsureBackupRunsOriginColumns;
     procedure EnsureBackupRunsRetiredColumn;
@@ -322,7 +323,7 @@ const
       'CREATE TABLE IF NOT EXISTS SERVICE_SETTINGS (             ' +
       '   SETTINGS_ID INTEGER PRIMARY KEY                        ' +
       '      CHECK (SETTINGS_ID = 1),                            ' +
-      '   ENABLED     INTEGER NOT NULL DEFAULT 1                 ' +
+      '   ENABLED     INTEGER NOT NULL DEFAULT 0                 ' +
       '      CHECK (ENABLED IN (0, 1)),                          ' +
       '   UPDATED_AT  TEXT NOT NULL                              ' +
       ')';
@@ -668,6 +669,31 @@ begin
    end;
 end;
 
+procedure TConfigurationDatabase.ApplyServiceModeDefault;
+var
+   Query   : TFDQuery;
+   Version : Integer;
+begin
+   Version := 0;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text := 'PRAGMA user_version';
+      Query.Open;
+      if not Query.Eof then begin
+         Version := Query.Fields[0].AsInteger;
+      end;
+   finally
+      Query.Free;
+   end;
+   if Version < 1 then begin
+      FConnection.ExecSQL(
+         'UPDATE SERVICE_SETTINGS SET ENABLED = 0, ' +
+         'UPDATED_AT = strftime(''%Y-%m-%d %H:%M:%S'', ''now'', ''localtime'')');
+      FConnection.ExecSQL('PRAGMA user_version = 1');
+   end;
+end;
+
 function TConfigurationDatabase.HasColumn(const ATableName,
    AColumnName: string): Boolean;
 var
@@ -706,6 +732,7 @@ begin
    EnsureBackupRunsOriginColumns;
    EnsureBackupSchedulesLogicalColumns;
    BackfillBackupSchedules;
+   ApplyServiceModeDefault;
 end;
 
 function TConfigurationDatabase.DeleteDatabase(
@@ -1292,7 +1319,7 @@ function TConfigurationDatabase.GetServiceSettings: TServiceSettings;
 var
    Query : TFDQuery;
 begin
-   Result.Enabled := True;
+   Result.Enabled := False;
    Query := TFDQuery.Create(nil);
    try
       Query.Connection := FConnection;

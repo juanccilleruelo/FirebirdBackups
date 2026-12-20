@@ -58,25 +58,25 @@ uses
 function CategoryName(const ACategory: string): string;
 begin
    if SameText(ACategory, 'backup') then begin
-      Result := Localize('Copia');
+      Result := Localize('Backup');
    end
    else if SameText(ACategory, 'logical') then begin
-      Result := Localize('Copia l'#243'gica');
+      Result := Localize('Logical backup');
    end
    else if SameText(ACategory, 'schedule') then begin
-      Result := Localize('Agenda');
+      Result := Localize('Schedule');
    end
    else if SameText(ACategory, 'connection') then begin
-      Result := Localize('Conexi'#243'n');
+      Result := Localize('Connection');
    end
    else if SameText(ACategory, 'retention') then begin
-      Result := Localize('Retenci'#243'n');
+      Result := Localize('Retention');
    end
    else if SameText(ACategory, 'restore') then begin
-      Result := Localize('Restauraci'#243'n');
+      Result := Localize('Restore');
    end
    else if SameText(ACategory, 'verify') then begin
-      Result := Localize('Verificaci'#243'n');
+      Result := Localize('Verification');
    end
    else begin
       Result := ACategory;
@@ -99,13 +99,13 @@ end;
 function SeverityName(const ASeverity: string): string;
 begin
    if SameText(ASeverity, CActivitySeverityWarning) then begin
-      Result := Localize('Atenci'#243'n');
+      Result := Localize('Warning');
    end
    else if SameText(ASeverity, CActivitySeverityError) then begin
       Result := Localize('Error');
    end
    else begin
-      Result := Localize('Correcto');
+      Result := Localize('Success');
    end;
 end;
 
@@ -186,7 +186,7 @@ begin
             Item.Caption := FormatDateTime('dd/mm/yyyy hh:nn:ss',
                Entry.LoggedAt);
             if Trim(Entry.DatabaseName) = '' then begin
-               Item.SubItems.Add(Localize('(sin base)'));
+               Item.SubItems.Add(Localize('(no database)'));
             end
             else begin
                Item.SubItems.Add(Entry.DatabaseName);
@@ -225,7 +225,7 @@ begin
       UpdateDetail;
    except
       on E: Exception do begin
-         DetailMemo.Text := Localize('No se pudo cargar el registro: ') +
+         DetailMemo.Text := Localize('Could not load the log: ') +
             E.Message;
       end;
    end;

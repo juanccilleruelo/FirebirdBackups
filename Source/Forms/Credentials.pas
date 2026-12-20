@@ -81,15 +81,15 @@ begin
    FDatabaseId := ADatabaseId;
    FDatabaseName := ADatabaseName;
    FDatabasePath := ADatabasePath;
-   DatabaseLabel.Caption := Localize('Base de datos: ') + FDatabaseName;
+   DatabaseLabel.Caption := Localize('Database: ') + FDatabaseName;
 
    AuthTypeCombo.Items.Clear;
    AuthTypeCombo.Items.Add(
-      Localize('Servidor (usuario y contrase'#241'a)'));
+      Localize('Server (username and password)'));
    AuthTypeCombo.Items.Add(
-      Localize('Fichero (contrase'#241'a en archivo)'));
+      Localize('File (password in file)'));
    AuthTypeCombo.Items.Add(
-      Localize('Windows (autenticaci'#243'n integrada)'));
+      Localize('Windows (integrated authentication)'));
    AuthTypeCombo.ItemIndex := 0;
    LoadCredential;
 end;
@@ -184,7 +184,7 @@ begin
    EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
       ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
-      ResultText := 'El servidor Firebird no est'#225' en ejecuci'#243'n.';
+      ResultText := 'The Firebird server is not running.';
       ClearConnectionStatus;
       ShowStatusMessage(ResultText, clRed);
       LogConnectionCheck(False, ResultText);
@@ -193,7 +193,7 @@ begin
    if (not EnvironmentStatus.IsqlInstalled) or
       (EnvironmentStatus.IsqlPath = '') then begin
       ResultText :=
-         'No se encontr'#243' isql.exe en la instalaci'#243'n local de Firebird.';
+         'Could not find isql.exe in the local Firebird installation.';
       ClearConnectionStatus;
       ShowStatusMessage(ResultText, clRed);
       LogConnectionCheck(False, ResultText);
@@ -211,7 +211,7 @@ begin
    if CheckResult.Success then begin
       Detail := CheckResult.Output;
       ClearConnectionStatus;
-      ShowStatusMessage('Conexi'#243'n correcta.', clGreen);
+      ShowStatusMessage('Connection successful.', clGreen);
       LogConnectionCheck(True, Detail);
    end
    else begin
@@ -223,7 +223,7 @@ begin
          Detail := Detail + Trim(CheckResult.Output);
       end;
       if Detail = '' then begin
-         Detail := 'No se pudo comprobar la conexi'#243'n.';
+         Detail := 'Could not check the connection.';
       end;
       ClearConnectionStatus;
       ShowStatusMessage(Detail, clRed);
@@ -239,7 +239,7 @@ end;
 procedure TCredentialsForm.DeleteButtonClick(Sender: TObject);
 begin
    if MessageBox(Handle,
-      PChar(Localize(#191'Eliminar las credenciales guardadas para esta base de datos?')),
+      PChar(Localize('Delete the stored credentials for this database?')),
       CFirebirdBackupsCaption,
       MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
       Exit;
@@ -247,7 +247,7 @@ begin
 
    if not DeleteFirebirdCredential(FDatabaseId) then begin
       MessageBox(Handle,
-         PChar(Localize('No se pudieron eliminar las credenciales guardadas.')),
+         PChar(Localize('Could not delete the stored credentials.')),
          CFirebirdBackupsCaption, MB_OK or MB_ICONERROR);
       Exit;
    end;
@@ -259,7 +259,7 @@ begin
    PasswordFileEdit.Text := '';
    UpdateAuthFields;
    ClearConnectionStatus;
-   ShowStatusMessage('Credenciales eliminadas.', clGrayText);
+   ShowStatusMessage('Credentials deleted.', clGrayText);
    ActiveControl := UserNameEdit;
 end;
 
@@ -269,7 +269,7 @@ begin
    Result := False;
    AErrorMessage := '';
    if AuthTypeCombo.ItemIndex < 0 then begin
-      AErrorMessage := 'Seleccione un tipo de credenciales.';
+      AErrorMessage := 'Select a credential type.';
       Exit;
    end;
    AAuthType := AuthTypeFromIndex(AuthTypeCombo.ItemIndex);
@@ -294,7 +294,7 @@ begin
       UserNameEdit.Text := Credential.UserName;
       PasswordFileEdit.Text := Credential.PasswordFile;
       UpdateAuthFields;
-      ShowStatusMessage('Hay credenciales guardadas.', clGrayText);
+      ShowStatusMessage('There are stored credentials.', clGrayText);
       case Credential.AuthType of
          fatServer: ActiveControl := PasswordEdit;
          fatFile: ActiveControl := PasswordFileEdit;
@@ -321,18 +321,18 @@ begin
       if ASuccess then begin
          FConfigurationDatabase.AddActivityLog(FDatabaseId, FDatabaseName,
             CActivitySeveritySuccess, 'connection',
-            'Comprobaci'#243'n de conexi'#243'n correcta.', ADetail);
+            'Connection check successful.', ADetail);
       end
       else begin
          FConfigurationDatabase.AddActivityLog(FDatabaseId, FDatabaseName,
             CActivitySeverityError, 'connection',
-            'La comprobaci'#243'n de conexi'#243'n ha fallado.', ADetail);
+            'The connection check failed.', ADetail);
       end;
    except
       on E: Exception do begin
          ConnectionStatusLabel.Caption :=
             Localize(ConnectionStatusLabel.Caption) + sLineBreak +
-            Localize('No se pudo registrar la comprobaci'#243'n: ') + E.Message;
+            Localize('Could not record the check: ') + E.Message;
       end;
    end;
 end;
@@ -363,11 +363,11 @@ procedure TCredentialsForm.SetPasswordVisible(AVisible: Boolean);
 begin
    if AVisible then begin
       PasswordEdit.PasswordChar := #0;
-      ShowPasswordButton.Caption := Localize('Ocultar');
+      ShowPasswordButton.Caption := Localize('Hide');
    end
    else begin
       PasswordEdit.PasswordChar := '*';
-      ShowPasswordButton.Caption := Localize('Mostrar');
+      ShowPasswordButton.Caption := Localize('Show');
    end;
 end;
 
@@ -399,17 +399,16 @@ begin
    case AuthType of
       fatServer:
          InfoLabel.Caption :=
-            Localize('Las credenciales se guardan en el Administrador de credenciales ' +
-               'de Windows.');
+            Localize('Credentials are stored in the Windows Credential Manager.');
       fatFile:
          InfoLabel.Caption :=
-            Localize('Indique el usuario de Firebird y un archivo que contenga la ' +
-               'contrase'#241'a en su primera l'#237'nea. La contrase'#241'a no se guarda ' +
-               'en esta aplicaci'#243'n.');
+            Localize('Enter the Firebird user and a file containing the ' +
+               'password on its first line. The password is not stored ' +
+               'in this application.');
       fatWindows:
          InfoLabel.Caption :=
-            Localize('Se usar'#225' la cuenta de Windows actual (Win_Sspi). El servidor ' +
-               'debe permitir la autenticaci'#243'n de Windows.');
+            Localize('The current Windows account will be used (Win_Sspi). The server ' +
+               'must allow Windows authentication.');
    end;
 end;
 

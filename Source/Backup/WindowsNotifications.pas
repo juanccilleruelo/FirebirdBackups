@@ -126,28 +126,28 @@ function TWindowsNotificationService.CategoryLabel(
    const ACategory: string): string;
 begin
    if SameText(ACategory, 'backup') then begin
-      Result := Localize('Copia');
+      Result := Localize('Backup');
    end
    else if SameText(ACategory, 'logical') then begin
-      Result := Localize('Copia l'#243'gica');
+      Result := Localize('Logical backup');
    end
    else if SameText(ACategory, 'restore') then begin
-      Result := Localize('Restauraci'#243'n');
+      Result := Localize('Restore');
    end
    else if SameText(ACategory, 'verify') then begin
-      Result := Localize('Verificaci'#243'n');
+      Result := Localize('Verification');
    end
    else if SameText(ACategory, 'schedule') then begin
-      Result := Localize('Agenda');
+      Result := Localize('Schedule');
    end
    else if SameText(ACategory, 'retention') then begin
-      Result := Localize('Retenci'#243'n');
+      Result := Localize('Retention');
    end
    else if SameText(ACategory, 'connection') then begin
-      Result := Localize('Conexi'#243'n');
+      Result := Localize('Connection');
    end
    else begin
-      Result := Localize('Actividad');
+      Result := Localize('Activity');
    end;
 end;
 
@@ -180,7 +180,7 @@ begin
    end;
    if SameText(AEntry.Severity, 'warning') or
       SameText(AEntry.Severity, 'error') then begin
-      Body := Body + sLineBreak + Localize('Revisa el registro de actividad.');
+      Body := Body + sLineBreak + Localize('Check the activity log.');
    end;
 
    Title := 'FirebirdBackups - ' + SeverityLabel(AEntry.Severity) + ' - ' +
@@ -207,10 +207,10 @@ begin
       Result := Localize('Error');
    end
    else if SameText(ASeverity, 'warning') then begin
-      Result := Localize('Atenci'#243'n');
+      Result := Localize('Warning');
    end
    else begin
-      Result := Localize('Correcto');
+      Result := Localize('Success');
    end;
 end;
 

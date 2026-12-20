@@ -21,6 +21,7 @@ implementation
 
 uses
   LocalizationData,
+  System.Character,
   System.Generics.Collections,
   System.Generics.Defaults,
   System.SysUtils,
@@ -28,12 +29,13 @@ uses
   Vcl.ComCtrls,
   Vcl.Dialogs,
   Vcl.Menus,
+  Vcl.ToolWin,
   Winapi.Windows;
 
 type
   TTranslation = record
-    Spanish: string;
-    English: string;
+    Source: string;
+    Target: string;
   end;
 
   TLocalizationNotifier = class
@@ -47,10 +49,12 @@ const
 var
   FAppLanguage          : TAppLanguage;
   FDataLoaded           : Boolean;
-  FExact                : TDictionary<string, string>;
-  FLocalizationNotifier : TLocalizationNotifier;
-  FPhrases              : TList<TTranslation>;
+  FLegacyExact          : TDictionary<string, string>;
+  FLegacyPhrases        : TList<TTranslation>;
   FLanguageLoaded       : Boolean;
+  FLocalizationNotifier : TLocalizationNotifier;
+  FSpanishExact         : TDictionary<string, string>;
+  FSpanishPhrases       : TList<TTranslation>;
 
 function DetectSystemLanguage: TAppLanguage;
 var
@@ -67,39 +71,62 @@ end;
 
 function CompareTranslations(const ALeft, ARight: TTranslation): Integer;
 begin
-   Result := Length(ARight.Spanish) - Length(ALeft.Spanish);
+   Result := Length(ARight.Source) - Length(ALeft.Source);
+end;
+
+function ShouldUseLegacyPhrase(const ASpanish: string): Boolean;
+begin
+   Result := (ASpanish <> '-') and (ASpanish <> ' a ') and
+      (ASpanish <> '  DO');
+end;
+
+function ShouldUseSpanishPhrase(const AEnglish: string): Boolean;
+begin
+   Result := (AEnglish <> '-') and (AEnglish <> ' to ') and
+      (AEnglish <> '  DO') and (AEnglish <> '.') and (AEnglish <> 'OK');
 end;
 
 procedure EnsureData;
 var
+   English      : string;
    Index        : Integer;
-   Translations : TStringList;
+   Spanish      : string;
    Translation  : TTranslation;
+   Translations : TStringList;
 begin
    if FDataLoaded then begin
       Exit;
    end;
-   FExact := TDictionary<string, string>.Create;
-   FPhrases := TList<TTranslation>.Create;
+   FLegacyExact := TDictionary<string, string>.Create;
+   FLegacyPhrases := TList<TTranslation>.Create;
+   FSpanishExact := TDictionary<string, string>.Create;
+   FSpanishPhrases := TList<TTranslation>.Create;
    Translations := TStringList.Create;
    try
       Translations.NameValueSeparator := #9;
       Translations.StrictDelimiter := True;
       RegisterTranslations(Translations);
       for Index := 0 to Translations.Count - 1 do begin
-         Translation.Spanish := Translations.Names[Index];
-         Translation.English := Translations.ValueFromIndex[Index];
-         FExact.AddOrSetValue(Translation.Spanish, Translation.English);
-         if (Translation.Spanish <> '-') and
-            (Translation.Spanish <> ' a ') and
-            (Translation.Spanish <> '  DO') then begin
-            FPhrases.Add(Translation);
+         English := Translations.Names[Index];
+         Spanish := Translations.ValueFromIndex[Index];
+         FSpanishExact.AddOrSetValue(English, Spanish);
+         if ShouldUseSpanishPhrase(English) then begin
+            Translation.Source := English;
+            Translation.Target := Spanish;
+            FSpanishPhrases.Add(Translation);
+         end;
+         FLegacyExact.AddOrSetValue(Spanish, English);
+         if ShouldUseLegacyPhrase(Spanish) then begin
+            Translation.Source := Spanish;
+            Translation.Target := English;
+            FLegacyPhrases.Add(Translation);
          end;
       end;
    finally
       Translations.Free;
    end;
-   FPhrases.Sort(TComparer<TTranslation>.Construct(CompareTranslations));
+   FSpanishPhrases.Sort(TComparer<TTranslation>.Construct(CompareTranslations));
+   FLegacyPhrases.Sort(TComparer<TTranslation>.Construct(CompareTranslations));
    FDataLoaded := True;
 end;
 
@@ -145,24 +172,80 @@ begin
    Result := 0;
 end;
 
-function TranslatePhrases(const AText: string): string;
+function IsWordChar(const AChar: Char): Boolean;
+begin
+   Result := AChar.IsLetterOrDigit or (AChar = '_');
+end;
+
+function ReplacePhrase(const AText, AOld, ANew: string): string;
+var
+   Index     : Integer;
+   MatchPos  : Integer;
+   NeedLeft  : Boolean;
+   NeedRight : Boolean;
+   SearchPos : Integer;
+begin
+   if AOld = '' then begin
+      Exit(AText);
+   end;
+   NeedLeft := IsWordChar(AOld[1]);
+   NeedRight := IsWordChar(AOld[Length(AOld)]);
+   if (not NeedLeft) and (not NeedRight) then begin
+      Exit(StringReplace(AText, AOld, ANew, [rfReplaceAll]));
+   end;
+   Result := '';
+   SearchPos := 1;
+   while SearchPos <= Length(AText) do begin
+      Index := Pos(AOld, Copy(AText, SearchPos, MaxInt));
+      if Index = 0 then begin
+         Result := Result + Copy(AText, SearchPos, MaxInt);
+         Break;
+      end;
+      MatchPos := SearchPos + Index - 1;
+      Result := Result + Copy(AText, SearchPos, MatchPos - SearchPos);
+      if NeedLeft and (MatchPos > 1) and
+         IsWordChar(AText[MatchPos - 1]) then begin
+         Result := Result + AText[MatchPos];
+         SearchPos := MatchPos + 1;
+         Continue;
+      end;
+      if NeedRight and (MatchPos + Length(AOld) <= Length(AText)) and
+         IsWordChar(AText[MatchPos + Length(AOld)]) then begin
+         Result := Result + AText[MatchPos];
+         SearchPos := MatchPos + 1;
+         Continue;
+      end;
+      Result := Result + ANew;
+      SearchPos := MatchPos + Length(AOld);
+   end;
+end;
+
+function TranslatePhrases(const AText: string;
+   APhrases: TList<TTranslation>; ALegacy: Boolean): string;
 var
    PhraseIndex : Integer;
 begin
    Result := AText;
-   if Pos('se reducir'#225' de ', Result) > 0 then begin
-      Result := StringReplace(Result, ' a ', ' to ', [rfReplaceAll]);
+   if ALegacy then begin
+      if Pos('se reducir'#225' de ', Result) > 0 then begin
+         Result := StringReplace(Result, ' a ', ' to ', [rfReplaceAll]);
+      end;
+   end
+   else begin
+      if Pos('will be reduced from ', Result) > 0 then begin
+         Result := StringReplace(Result, ' to ', ' a ', [rfReplaceAll]);
+      end;
    end;
-   for PhraseIndex := 0 to FPhrases.Count - 1 do begin
-      if Pos(FPhrases[PhraseIndex].Spanish, Result) > 0 then begin
-         Result := StringReplace(Result,
-            FPhrases[PhraseIndex].Spanish, FPhrases[PhraseIndex].English,
-            [rfReplaceAll]);
+   for PhraseIndex := 0 to APhrases.Count - 1 do begin
+      if Pos(APhrases[PhraseIndex].Source, Result) > 0 then begin
+         Result := ReplacePhrase(Result, APhrases[PhraseIndex].Source,
+            APhrases[PhraseIndex].Target);
       end;
    end;
 end;
 
-function LocalizePhrases(const AText: string): string;
+function LocalizePhrases(const AText: string;
+   APhrases: TList<TTranslation>; ALegacy: Boolean): string;
 var
    LineEnd   : Integer;
    LineStart : Integer;
@@ -184,10 +267,10 @@ begin
       if PathStart > 0 then begin
          Prefix := Copy(LineText, 1, PathStart - 1);
          Suffix := Copy(LineText, PathStart, MaxInt);
-         Result := Result + TranslatePhrases(Prefix) + Suffix;
+         Result := Result + TranslatePhrases(Prefix, APhrases, ALegacy) + Suffix;
       end
       else begin
-         Result := Result + TranslatePhrases(LineText);
+         Result := Result + TranslatePhrases(LineText, APhrases, ALegacy);
       end;
       if LineEnd <= Length(AText) then begin
          if AText[LineEnd] = #13 then begin
@@ -211,14 +294,21 @@ begin
    if AText = '' then begin
       Exit('');
    end;
-   if CurrentLanguage = alSpanish then begin
-      Exit(AText);
-   end;
    EnsureData;
-   if FExact.TryGetValue(AText, Result) then begin
-      Exit;
+   // Current UI strings are English. English mode also translates legacy
+   // Spanish activity-log entries; Spanish mode applies the reverse map.
+   if CurrentLanguage = alSpanish then begin
+      if FSpanishExact.TryGetValue(AText, Result) then begin
+         Exit;
+      end;
+      Result := LocalizePhrases(AText, FSpanishPhrases, False);
+   end
+   else begin
+      if FLegacyExact.TryGetValue(AText, Result) then begin
+         Exit;
+      end;
+      Result := LocalizePhrases(AText, FLegacyPhrases, True);
    end;
-   Result := LocalizePhrases(AText);
 end;
 
 procedure LocalizeStringProperty(AComponent: TComponent;
@@ -260,9 +350,12 @@ begin
    if AComponent = nil then begin
       Exit;
    end;
-   LocalizeStringProperty(AComponent, 'Caption');
+   if not (AComponent is TToolBar) then begin
+      LocalizeStringProperty(AComponent, 'Caption');
+   end;
    LocalizeStringProperty(AComponent, 'Title');
    LocalizeStringProperty(AComponent, 'Hint');
+   LocalizeStringProperty(AComponent, 'Filter');
    LocalizeStringProperty(AComponent, 'SimpleText');
    if AComponent is TCustomFileDialog then begin
       for Index := 0 to TCustomFileDialog(AComponent).FileTypes.Count - 1 do begin
@@ -345,7 +438,9 @@ finalization
       Screen.OnActiveFormChange := nil;
       FLocalizationNotifier.Free;
    end;
-   FPhrases.Free;
-   FExact.Free;
+   FSpanishPhrases.Free;
+   FSpanishExact.Free;
+   FLegacyPhrases.Free;
+   FLegacyExact.Free;
 
 end.

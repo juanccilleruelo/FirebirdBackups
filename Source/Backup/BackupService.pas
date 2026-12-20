@@ -19,7 +19,7 @@ const
   CBackupServiceName = 'FirebirdBackupsService';
   CBackupServiceDisplayName = 'FirebirdBackups Service';
   CBackupServiceDescription =
-    'Ejecuta las copias programadas y las verificaciones de FirebirdBackups.';
+    'Runs the scheduled backups and verifications of FirebirdBackups.';
 
 function EnsureBackupService(out AErrorMessage: string): Boolean;
 function QueryBackupService: TBackupServiceStatus;
@@ -128,19 +128,19 @@ end;
 function ServiceStateText(const AStatus: TBackupServiceStatus): string;
 begin
    if not AStatus.Installed then begin
-      Result := Localize('No instalado');
+      Result := Localize('Not installed');
       Exit;
    end;
    case AStatus.State of
-      bssStopped: Result := Localize('Detenido');
-      bssStartPending: Result := Localize('Inici'#225'ndose');
-      bssStopPending: Result := Localize('Deteni'#233'ndose');
-      bssRunning: Result := Localize('En ejecuci'#243'n');
-      bssPaused: Result := Localize('Pausado');
-      bssContinuePending: Result := Localize('Reanud'#225'ndose');
-      bssPausePending: Result := Localize('Paus'#225'ndose');
+      bssStopped: Result := Localize('Stopped');
+      bssStartPending: Result := Localize('Starting');
+      bssStopPending: Result := Localize('Stopping');
+      bssRunning: Result := Localize('Running');
+      bssPaused: Result := Localize('Paused');
+      bssContinuePending: Result := Localize('Resuming');
+      bssPausePending: Result := Localize('Pausing');
    else
-      Result := Localize('Estado desconocido');
+      Result := Localize('Unknown state');
    end;
 end;
 
@@ -192,7 +192,7 @@ begin
       except
          on E: Exception do begin
             AErrorMessage :=
-               'No se pudo abrir la configuraci'#243'n para el servicio: ' +
+               'Could not open the configuration for the service: ' +
                E.Message;
             Exit;
          end;
@@ -229,7 +229,7 @@ begin
    Result := False;
    AErrorMessage := '';
    if not QueryServiceStatus(AService, Status) then begin
-      AErrorMessage := 'No se pudo consultar el estado del servicio: ' +
+      AErrorMessage := 'Could not query the service status: ' +
          SysErrorMessage(GetLastError);
       Exit;
    end;
@@ -241,13 +241,13 @@ begin
    if not StartService(AService, 0, ServiceArgs) then begin
       ErrorCode := GetLastError;
       if ErrorCode <> CErrorServiceAlreadyRunning then begin
-         AErrorMessage := 'No se pudo iniciar el servicio: ' +
+         AErrorMessage := 'Could not start the service: ' +
             SysErrorMessage(ErrorCode);
          Exit;
       end;
    end;
    if not WaitForServiceState(AService, SERVICE_RUNNING, 30000) then begin
-      AErrorMessage := 'El servicio no alcanz'#243' el estado de ejecuci'#243'n.';
+      AErrorMessage := 'The service did not reach the running state.';
       Exit;
    end;
    Result := True;
@@ -281,7 +281,7 @@ begin
    AErrorMessage := '';
    Manager := OpenSCManager(nil, nil, SC_MANAGER_ALL_ACCESS);
    if Manager = 0 then begin
-      AErrorMessage := 'No se pudo abrir el administrador de servicios: ' +
+      AErrorMessage := 'Could not open the service manager: ' +
          SysErrorMessage(GetLastError);
       Exit;
    end;
@@ -294,7 +294,7 @@ begin
       if Service = 0 then begin
          ErrorCode := GetLastError;
          if ErrorCode <> CErrorServiceDoesNotExist then begin
-            AErrorMessage := 'No se pudo abrir el servicio: ' +
+            AErrorMessage := 'Could not open the service: ' +
                SysErrorMessage(ErrorCode);
             Exit;
          end;
@@ -305,7 +305,7 @@ begin
             SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
             SERVICE_ERROR_NORMAL, PChar(BinaryPath), nil, nil, nil, nil, nil);
          if Service = 0 then begin
-            AErrorMessage := 'No se pudo crear el servicio: ' +
+            AErrorMessage := 'Could not create the service: ' +
                SysErrorMessage(GetLastError);
             Exit;
          end;
@@ -314,7 +314,7 @@ begin
          if not ChangeServiceConfigW(Service, SERVICE_WIN32_OWN_PROCESS,
             SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, PChar(BinaryPath),
             nil, nil, nil, nil, nil, PChar(CBackupServiceDisplayName)) then begin
-            AErrorMessage := 'No se pudo actualizar el servicio: ' +
+            AErrorMessage := 'Could not update the service: ' +
                SysErrorMessage(GetLastError);
             Exit;
          end;
@@ -346,7 +346,7 @@ begin
    AErrorMessage := '';
    Manager := OpenSCManager(nil, nil, SC_MANAGER_ALL_ACCESS);
    if Manager = 0 then begin
-      AErrorMessage := 'No se pudo abrir el administrador de servicios: ' +
+      AErrorMessage := 'Could not open the service manager: ' +
          SysErrorMessage(GetLastError);
       Exit;
    end;
@@ -361,7 +361,7 @@ begin
             Result := True;
             Exit;
          end;
-         AErrorMessage := 'No se pudo abrir el servicio: ' +
+         AErrorMessage := 'Could not open the service: ' +
             SysErrorMessage(ErrorCode);
          Exit;
       end;
@@ -370,14 +370,14 @@ begin
          ControlService(Service, SERVICE_CONTROL_STOP, Status);
          if not WaitForServiceState(Service, SERVICE_STOPPED,
             CServiceStopTimeoutMs) then begin
-            AErrorMessage := 'El servicio no se detuvo a tiempo.';
+            AErrorMessage := 'The service did not stop in time.';
             Exit;
          end;
       end;
       if not DeleteService(Service) then begin
          ErrorCode := GetLastError;
          if ErrorCode <> CErrorServiceMarkedForDelete then begin
-            AErrorMessage := 'No se pudo eliminar el servicio: ' +
+            AErrorMessage := 'Could not delete the service: ' +
                SysErrorMessage(ErrorCode);
             Exit;
          end;
@@ -445,10 +445,10 @@ begin
    if not ShellExecuteEx(@Info) then begin
       if GetLastError = CErrorCancelledByUser then begin
          AErrorMessage :=
-            'La operaci'#243'n del servicio fue cancelada por el usuario.';
+            'The service operation was canceled by the user.';
       end
       else begin
-         AErrorMessage := 'No se pudo solicitar la elevaci'#243'n de permisos: ' +
+         AErrorMessage := 'Could not request administrator elevation: ' +
             SysErrorMessage(GetLastError);
       end;
       Exit;
@@ -488,7 +488,7 @@ begin
    Status := QueryBackupService;
    if Status.State <> bssRunning then begin
       AErrorMessage :=
-         'El servicio se instal'#243', pero no est'#225' en ejecuci'#243'n.';
+         'The service was installed, but it is not running.';
       Exit;
    end;
    Result := True;
@@ -659,7 +659,7 @@ begin
                try
                   Config.AddActivityLog(0, '', CActivitySeverityError,
                      'schedule',
-                     'El servicio de Windows se detuvo por un error: ' +
+                     'The Windows service stopped due to an error: ' +
                      E.Message, '', 0);
                except
                   { The configuration database itself may be unavailable. }

@@ -71,9 +71,9 @@ begin
          end;
          StateKey := 'success:' +
             FormatDateTime('yyyy-mm-dd hh:nn:ss', LastSuccess);
-         MessageText := 'La '#250'ltima copia correcta supera la antig'#252'edad ' +
-            'm'#225'xima de ' + IntToStr(MaxAgeDays) + ' d'#237'as.';
-         DetailText := #218'ltima copia correcta: ' +
+         MessageText := 'The latest successful backup exceeds the maximum ' +
+            'age of ' + IntToStr(MaxAgeDays) + ' days.';
+         DetailText := 'Latest successful backup: ' +
             FormatDateTime('dd/mm/yyyy hh:nn', LastSuccess) + '.';
       end
       else begin
@@ -87,11 +87,11 @@ begin
          end;
          StateKey := 'added:' +
             FormatDateTime('yyyy-mm-dd hh:nn:ss', AddedAt);
-         MessageText := 'No hay ninguna copia correcta disponible y se ' +
-            'super'#243' la antig'#252'edad m'#225'xima de ' +
+         MessageText := 'There is no successful backup available and it ' +
+            'exceeded the maximum age of ' +
             IntToStr(MaxAgeDays) +
-            ' d'#237'as desde el alta de la base de datos.';
-         DetailText := 'Fecha de alta: ' +
+            ' days since the database was added.';
+         DetailText := 'Added on: ' +
             FormatDateTime('dd/mm/yyyy hh:nn', AddedAt) + '.';
       end;
 

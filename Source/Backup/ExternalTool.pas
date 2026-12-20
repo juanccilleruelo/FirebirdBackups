@@ -236,23 +236,23 @@ begin
    try
       if not CreatePipe(StandardOutputRead, StandardOutputWrite,
          @SecurityAttributes, 0) then begin
-         Result.ErrorMessage := 'No se pudo crear el canal de salida del proceso: ' +
+         Result.ErrorMessage := 'Could not create the process output pipe: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
       if not CreatePipe(StandardErrorRead, StandardErrorWrite,
          @SecurityAttributes, 0) then begin
-         Result.ErrorMessage := 'No se pudo crear el canal de error del proceso: ' +
+         Result.ErrorMessage := 'Could not create the process error pipe: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
       if not SetHandleInformation(StandardOutputRead, HANDLE_FLAG_INHERIT, 0) then begin
-         Result.ErrorMessage := 'No se pudo configurar el canal de salida del proceso: ' +
+         Result.ErrorMessage := 'Could not configure the process output pipe: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
       if not SetHandleInformation(StandardErrorRead, HANDLE_FLAG_INHERIT, 0) then begin
-         Result.ErrorMessage := 'No se pudo configurar el canal de error del proceso: ' +
+         Result.ErrorMessage := 'Could not configure the process error pipe: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
@@ -261,7 +261,7 @@ begin
          @SecurityAttributes, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
       if NullHandle = INVALID_HANDLE_VALUE then begin
          NullHandle := 0;
-         Result.ErrorMessage := 'No se pudo preparar la entrada del proceso: ' +
+         Result.ErrorMessage := 'Could not prepare process input: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
@@ -280,7 +280,7 @@ begin
          True, CREATE_NO_WINDOW or CREATE_UNICODE_ENVIRONMENT,
          Pointer(PChar(AEnvironmentBlock)), PChar(AWorkingDirectory),
          StartupInfo, ProcessInfo) then begin
-         Result.ErrorMessage := 'No se pudo iniciar el proceso: ' +
+         Result.ErrorMessage := 'Could not start the process: ' +
             SysErrorMessage(GetLastError);
          Exit;
       end;
@@ -300,14 +300,14 @@ begin
          DrainPipe(StandardErrorRead, ErrorStream);
          WaitResult := WaitForSingleObject(ProcessInfo.hProcess, 50);
          if WaitResult = WAIT_FAILED then begin
-            Result.ErrorMessage := 'No se pudo esperar a que terminara el proceso: ' +
+            Result.ErrorMessage := 'Could not wait for the process to finish: ' +
                SysErrorMessage(GetLastError);
             Break;
          end;
          if (WaitResult = WAIT_TIMEOUT) and (ATimeoutMs > 0) and
             (GetTickCount64 - StartTick >= ATimeoutMs) then begin
             Result.ErrorMessage := Format(
-               'El proceso excedi'#243' el tiempo m'#225'ximo permitido (%d segundos).',
+               'The process exceeded the maximum allowed time (%d seconds).',
                [Integer(ATimeoutMs div 1000)]);
             TerminateProcess(ProcessInfo.hProcess, 1);
             WaitForSingleObject(ProcessInfo.hProcess, 5000);
@@ -322,7 +322,7 @@ begin
          Result.ExitCode := Integer(ExitCode);
       end
       else begin
-         Result.ErrorMessage := 'No se pudo obtener el c'#243'digo de salida del proceso: ' +
+         Result.ErrorMessage := 'Could not get the process exit code: ' +
             SysErrorMessage(GetLastError);
       end;
 
@@ -412,7 +412,7 @@ var
 begin
    Result := '';
    if not NormalizeDirectoryPath(ADirectory, Normalized) then begin
-      Result := 'El directorio de destino no existe o no es accesible: ' +
+      Result := 'The destination directory does not exist or is inaccessible: ' +
          ADirectory;
       Exit;
    end;
@@ -437,16 +437,16 @@ begin
          on E: Exception do begin
             if WriteError = '' then begin
                WriteError :=
-                  'No se pudo eliminar el archivo de prueba: ' + E.Message;
+                  'Could not delete the test file: ' + E.Message;
             end;
          end;
       end;
    end;
    if (not Written) or (WriteError <> '') then begin
       if WriteError = '' then begin
-         WriteError := 'acceso de escritura denegado.';
+         WriteError := 'write access denied.';
       end;
-      Result := 'No se puede escribir en el directorio de destino "' +
+      Result := 'Cannot write to the destination directory "' +
          Normalized + '": ' + WriteError;
       Exit;
    end;
@@ -456,14 +456,14 @@ begin
    TotalFree := 0;
    if not GetDiskFreeSpaceEx(PChar(Normalized), FreeAvailable, TotalBytes,
       @TotalFree) then begin
-      Result := 'No se pudo obtener el espacio libre del directorio de destino: ' +
+      Result := 'Could not get the free space of the destination directory: ' +
          SysErrorMessage(GetLastError);
       Exit;
    end;
    RequiredBytes := RequiredSpaceWithMargin(ARequiredBytes);
    if (RequiredBytes > 0) and (FreeAvailable < RequiredBytes) then begin
       Result := Format(
-         'No hay espacio libre suficiente en el destino. Se necesitan %s y hay %s disponibles.',
+         'Not enough free space at the destination. %s are required and %s are available.',
          [FormatByteSize(RequiredBytes), FormatByteSize(FreeAvailable)]);
    end;
 end;

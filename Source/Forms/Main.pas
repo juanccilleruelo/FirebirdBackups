@@ -207,25 +207,25 @@ const
 function ActivityCategoryName(const ACategory: string): string;
 begin
    if SameText(ACategory, 'backup') then begin
-      Result := Localize('Copia');
+      Result := Localize('Backup');
    end
    else if SameText(ACategory, 'logical') then begin
-      Result := Localize('Copia l'#243'gica');
+      Result := Localize('Logical backup');
    end
    else if SameText(ACategory, 'schedule') then begin
-      Result := Localize('Agenda');
+      Result := Localize('Schedule');
    end
    else if SameText(ACategory, 'connection') then begin
-      Result := Localize('Conexi'#243'n');
+      Result := Localize('Connection');
    end
    else if SameText(ACategory, 'retention') then begin
-      Result := Localize('Retenci'#243'n');
+      Result := Localize('Retention');
    end
    else if SameText(ACategory, 'restore') then begin
-      Result := Localize('Restauraci'#243'n');
+      Result := Localize('Restore');
    end
    else if SameText(ACategory, 'verify') then begin
-      Result := Localize('Verificaci'#243'n');
+      Result := Localize('Verification');
    end
    else begin
       Result := ACategory;
@@ -248,23 +248,23 @@ end;
 function ActivitySeverityName(const ASeverity: string): string;
 begin
    if SameText(ASeverity, CActivitySeverityWarning) then begin
-      Result := Localize('Atenci'#243'n');
+      Result := Localize('Warning');
    end
    else if SameText(ASeverity, CActivitySeverityError) then begin
       Result := Localize('Error');
    end
    else begin
-      Result := Localize('Correcto');
+      Result := Localize('Success');
    end;
 end;
 
 function BackupLevelName(ALevel: Integer): string;
 begin
    if ALevel = 0 then begin
-      Result := 'completa';
+      Result := 'Full backup';
    end
    else begin
-      Result := 'incremental';
+      Result := 'Incremental backup';
    end;
 end;
 
@@ -273,10 +273,10 @@ var
    RunTime : TDateTime;
 begin
    if ARun.BackupMethod = bmGbak then begin
-      Result := Localize('L'#243'gica');
+      Result := Localize('Logical');
    end
    else if ARun.BackupLevel = 0 then begin
-      Result := Localize('Completa');
+      Result := Localize('Full');
    end
    else begin
       Result := Localize('Incremental');
@@ -289,10 +289,10 @@ begin
       Result := Result + ' - ' + FormatDateTime('dd/mm/yyyy hh:nn', RunTime);
    end
    else begin
-      Result := Result + Localize(' - fecha desconocida');
+      Result := Result + Localize(' - unknown date');
    end;
    if ARun.RetiredAt > 0 then begin
-      Result := Result + Localize(' (retirada)');
+      Result := Result + Localize(' (retired)');
    end;
 end;
 
@@ -300,15 +300,15 @@ function BackupMenuHeaderText(ANode: TTreeNode): string;
 var
    DashPosition : Integer;
 begin
-   if (Pos('L'#243'gica', ANode.Text) = 1) or
+   if (Pos('Logical', ANode.Text) = 1) or
       (Pos('Logical', ANode.Text) = 1) then begin
-      Result := Localize('Copia l'#243'gica');
+      Result := Localize('Logical backup');
    end
    else if ANode.Level = 1 then begin
-      Result := Localize('Copia completa');
+      Result := Localize('Full backup');
    end
    else begin
-      Result := Localize('Copia incremental');
+      Result := Localize('Incremental backup');
    end;
    DashPosition := Pos(' - ', ANode.Text);
    if DashPosition > 0 then begin
@@ -408,8 +408,8 @@ begin
       if not EnsureBackupService(ServiceError) then begin
          if ServiceError <> '' then begin
             MessageBox(Handle, PChar(Localize(ServiceError + sLineBreak + sLineBreak +
-               'FirebirdBackups seguir'#225' funcionando en segundo plano ' +
-               'mientras la interfaz est'#225' abierta.')),
+               'FirebirdBackups will continue running in the background ' +
+               'while the interface is open.')),
                'FirebirdBackups', MB_OK or MB_ICONWARNING);
          end;
          ServiceSettings.Enabled := False;
@@ -589,11 +589,11 @@ begin
       BackupContextHeaderMenuItem.Caption := BackupMenuHeaderText(Node);
       if Node.Level = 1 then begin
          RestoreBackupMenuItem.Caption :=
-            Localize('Generar base de datos a partir de esta copia');
+            Localize('Generate database from this backup');
       end
       else begin
          RestoreBackupMenuItem.Caption :=
-            Localize('Generar base de datos hasta este punto');
+            Localize('Generate database up to this point');
       end;
       DatabaseTreeView.PopupMenu := BackupContextMenu;
    end
@@ -664,8 +664,8 @@ begin
    Result := not IsDatabaseOperationActive(ADatabaseId);
    if not Result then begin
       MessageBox(Handle,
-         PChar(Localize('No se puede eliminar una copia mientras hay una operaci'#243'n en curso ' +
-            'para esta base de datos.')),
+         PChar(Localize('Cannot delete a backup while an operation is in progress ' +
+            'for this database.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end;
 end;
@@ -675,8 +675,8 @@ begin
    Result := not IsDatabaseOperationActive(ADatabaseId);
    if not Result then begin
       MessageBox(Handle,
-         PChar(Localize('No se puede eliminar la base de datos mientras hay una operaci'#243'n ' +
-            'en curso.')),
+         PChar(Localize('Cannot delete the database while an operation is ' +
+            'in progress.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end;
 end;
@@ -691,7 +691,7 @@ begin
    except
       on E: Exception do begin
          MessageBox(Handle,
-            PChar(Localize('No se pudo registrar la actividad de la eliminaci'#243'n: ') +
+            PChar(Localize('Could not record the deletion activity: ') +
                E.Message),
             'FirebirdBackups', MB_OK or MB_ICONWARNING);
       end;
@@ -707,7 +707,7 @@ begin
    except
       on E: Exception do begin
          MessageBox(Handle,
-            PChar(Localize('No se pudo registrar la actividad de la restauraci'#243'n: ') +
+            PChar(Localize('Could not record the restore activity: ') +
                E.Message),
             'FirebirdBackups', MB_OK or MB_ICONWARNING);
       end;
@@ -719,15 +719,15 @@ begin
    Result := True;
    if (FBackupVerification <> nil) and FBackupVerification.IsRunning then begin
       MessageBox(Handle,
-         PChar(Localize('Hay una verificaci'#243'n de restauraci'#243'n en curso. ' +
-            'Espere a que termine.')),
+         PChar(Localize('A restore verification is in progress. ' +
+            'Wait for it to finish.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
       Result := False;
    end
    else if IsDatabaseOperationActive(ADatabaseId) then begin
       MessageBox(Handle,
-         PChar(Localize('No se puede generar una base de datos mientras hay una operaci'#243'n ' +
-            'en curso para esta base de datos.')),
+         PChar(Localize('Cannot generate a database while an operation is ' +
+            'in progress for this database.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
       Result := False;
    end;
@@ -767,7 +767,7 @@ begin
    end;
    if not FindBackupRun(DatabaseId, RunId, Run) then begin
       MessageBox(Handle,
-         PChar(Localize('No se encontr'#243' la copia seleccionada en el historial.')),
+         PChar(Localize('The selected backup was not found in the history.')),
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
    end;
@@ -776,41 +776,41 @@ begin
 
    if IsLogical then begin
       MessageText :=
-         #191'Generar una base de datos NUEVA a partir de esta copia l'#243'gica?' +
+         'Generate a NEW database from this logical backup?' +
          sLineBreak + sLineBreak +
-         'Se pedir'#225' una carpeta de destino y se crear'#225' all'#237' un archivo .fdb ' +
-         'nuevo, restaurando esta copia l'#243'gica con gbak.' + sLineBreak +
+         'You will be asked for a destination folder and a new .fdb file ' +
+         'will be created there, restoring this logical backup with gbak.' + sLineBreak +
          sLineBreak +
-         'La base de datos original NO se abrir'#225' ni se modificar'#225'. Las ' +
-         'copias tampoco se modificar'#225'n.' + sLineBreak + sLineBreak +
-         'La base generada contendr'#225' los datos en la fecha de la copia del ' +
+         'The original database will NOT be opened or modified. The ' +
+         'backups will not be modified either.' + sLineBreak + sLineBreak +
+         'The generated database will contain the data as of the backup date of ' +
          FormatDateTime('dd/mm/yyyy hh:nn', Run.StartedAt) +
-         ', no los cambios posteriores.';
+         ', not later changes.';
    end
    else if IsFull then begin
       MessageText :=
-         #191'Generar una base de datos NUEVA a partir de esta copia completa?' +
+         'Generate a NEW database from this full backup?' +
          sLineBreak + sLineBreak +
-         'Se pedir'#225' una carpeta de destino y se crear'#225' all'#237' un archivo .fdb ' +
-         'nuevo, restaurando esta copia con nbackup.' + sLineBreak + sLineBreak +
-         'La base de datos original NO se abrir'#225' ni se modificar'#225'. Las ' +
-         'copias tampoco se modificar'#225'n.' + sLineBreak + sLineBreak +
-         'La base generada contendr'#225' los datos en la fecha de la copia del ' +
+         'You will be asked for a destination folder and a new .fdb file ' +
+         'will be created there, restoring this backup with nbackup.' + sLineBreak + sLineBreak +
+         'The original database will NOT be opened or modified. The ' +
+         'backups will not be modified either.' + sLineBreak + sLineBreak +
+         'The generated database will contain the data as of the backup date of ' +
          FormatDateTime('dd/mm/yyyy hh:nn', Run.StartedAt) +
-         ', no los cambios posteriores.';
+         ', not later changes.';
    end
    else begin
       MessageText :=
-         #191'Generar una base de datos NUEVA hasta esta copia incremental?' +
+         'Generate a NEW database up to this incremental backup?' +
          sLineBreak + sLineBreak +
-         'Se pedir'#225' una carpeta de destino y se crear'#225' all'#237' un archivo .fdb ' +
-         'nuevo, restaurando la copia completa base y esta copia incremental.' +
+         'You will be asked for a destination folder and a new .fdb file ' +
+         'will be created there, restoring the full base backup and this incremental backup.' +
          sLineBreak + sLineBreak +
-         'La base de datos original NO se abrir'#225' ni se modificar'#225'. Las ' +
-         'copias tampoco se modificar'#225'n.' + sLineBreak + sLineBreak +
-         'La base generada contendr'#225' los datos hasta la fecha de esta copia ' +
-         'incremental del ' + FormatDateTime('dd/mm/yyyy hh:nn', Run.StartedAt) +
-         ', no los cambios posteriores ni las incrementales posteriores.';
+         'The original database will NOT be opened or modified. The ' +
+         'backups will not be modified either.' + sLineBreak + sLineBreak +
+         'The generated database will contain the data up to the date of this ' +
+         'incremental backup of ' + FormatDateTime('dd/mm/yyyy hh:nn', Run.StartedAt) +
+         ', not later changes or later incrementals.';
    end;
     if MessageBox(Handle, PChar(Localize(MessageText)), 'FirebirdBackups',
       MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
@@ -820,7 +820,7 @@ begin
    DirectoryDialog := TFileOpenDialog.Create(Self);
    try
       DirectoryDialog.Title :=
-         Localize('Seleccionar carpeta para la base de datos generada');
+         Localize('Select folder for the generated database');
       DirectoryDialog.Options := [fdoPickFolders, fdoPathMustExist,
          fdoForceFileSystem];
       if TDirectory.Exists(Run.DestinationPath) then begin
@@ -848,12 +848,12 @@ begin
    if not TryBeginRestore(DatabaseId, Run.BackupMethod, DatabaseName,
       EstimatedBytes) then begin
       MessageBox(Handle,
-         PChar(Localize('Ya hay una operaci'#243'n en curso para esta base de datos.')),
+         PChar(Localize('There is already an operation in progress for this database.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
       Exit;
    end;
 
-    StatusBar.SimpleText := Localize('Generando base de datos...');
+    StatusBar.SimpleText := Localize('Generating database...');
    try
       Thread := TThread.CreateAnonymousThread(
          procedure
@@ -883,14 +883,14 @@ begin
                   try
                      DetailText := '';
                      if RestoreResult.RestoredDatabasePath <> '' then begin
-                        DetailText := 'Archivo generado: ' +
+                        DetailText := 'Generated file: ' +
                            RestoreResult.RestoredDatabasePath;
                      end;
                      if Length(RestoreResult.BackupFilePaths) > 0 then begin
                         if DetailText <> '' then begin
                            DetailText := DetailText + sLineBreak;
                         end;
-                        DetailText := DetailText + 'Archivos de copia:';
+                        DetailText := DetailText + 'Backup files:';
                      end;
                      for K := Low(RestoreResult.BackupFilePaths) to
                         High(RestoreResult.BackupFilePaths) do begin
@@ -906,52 +906,52 @@ begin
 
                      if RestoreResult.Success then begin
                         if IsLogical then begin
-                           LogType := 'l'#243'gica';
+                           LogType := 'logical';
                         end
                         else begin
-                           LogType := IfThen(IsFull, 'completa', 'incremental');
+                           LogType := IfThen(IsFull, 'full', 'incremental');
                         end;
                         AddRestoreLog(DatabaseId, DatabaseName,
                            CActivitySeveritySuccess,
-                           'Base de datos generada manualmente desde una copia ' +
+                           'Database generated manually from a backup ' +
                            LogType + '.', DetailText);
                      end
                      else begin
                         ErrorText := RestoreResult.ErrorMessage;
                         if ErrorText = '' then begin
-                           ErrorText := 'Error desconocido.';
+                           ErrorText := 'Unknown error.';
                         end;
                         if DetailText <> '' then begin
                            DetailText := DetailText + sLineBreak;
                         end;
                         AddRestoreLog(DatabaseId, DatabaseName,
                            CActivitySeverityError,
-                           'No se pudo generar la base de datos desde la copia seleccionada.',
+                           'Could not generate the database from the selected backup.',
                            DetailText + 'Error: ' + ErrorText);
                      end;
                      ReloadActivityLog(True);
                   finally
                      EndBackup(DatabaseId);
-                      StatusBar.SimpleText := Localize('Listo');
+                      StatusBar.SimpleText := Localize('Ready');
                   end;
 
                   if RestoreResult.Success then begin
                      MessageBox(Handle,
-                        PChar(Localize('Base de datos generada correctamente.' +
-                           sLineBreak + sLineBreak + 'Archivo:' +
+                        PChar(Localize('Database generated successfully.' +
+                           sLineBreak + sLineBreak + 'File:' +
                            sLineBreak +
                            RestoreResult.RestoredDatabasePath + sLineBreak +
                            sLineBreak +
-                           'La base de datos original no se ha modificado.')),
+                           'The original database was not modified.')),
                         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
                   end
                   else begin
                      ErrorText := RestoreResult.ErrorMessage;
                      if ErrorText = '' then begin
-                        ErrorText := 'Error desconocido.';
+                        ErrorText := 'Unknown error.';
                      end;
                      MessageBox(Handle,
-                        PChar(Localize('No se pudo generar la base de datos.' +
+                        PChar(Localize('Could not generate the database.' +
                            sLineBreak + sLineBreak) + ErrorText),
                         'FirebirdBackups', MB_OK or MB_ICONERROR);
                   end;
@@ -962,13 +962,13 @@ begin
    except
       on E: Exception do begin
          EndBackup(DatabaseId);
-          StatusBar.SimpleText := Localize('Listo');
+          StatusBar.SimpleText := Localize('Ready');
          AddRestoreLog(DatabaseId, DatabaseName, CActivitySeverityError,
-            'No se pudo iniciar la generaci'#243'n de la base de datos.',
+            'Could not start database generation.',
             E.Message);
          ReloadActivityLog(True);
          MessageBox(Handle,
-            PChar(Localize('No se pudo iniciar la generaci'#243'n de la base de datos.' +
+            PChar(Localize('Could not start database generation.' +
                sLineBreak + sLineBreak) + E.Message),
             'FirebirdBackups', MB_OK or MB_ICONERROR);
       end;
@@ -1011,7 +1011,7 @@ begin
    end;
    if not FindBackupRun(DatabaseId, RunId, Run) then begin
       MessageBox(Handle,
-         PChar(Localize('No se encontr'#243' la copia seleccionada en el historial.')),
+         PChar(Localize('The selected backup was not found in the history.')),
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
    end;
@@ -1020,29 +1020,29 @@ begin
 
    if IsLogical then begin
       MessageText :=
-         #191'Eliminar esta copia l'#243'gica?' + sLineBreak + sLineBreak +
-         'Se borrar'#225' definitivamente su archivo .fbk del disco; esta copia ya ' +
-         'no se podr'#225' restaurar. Solo quedar'#225' su huella en el historial: ' +
-         'constancia de que existi'#243', marcada como retirada, pero sin archivo ' +
-         'en el disco.';
+         'Delete this logical backup?' + sLineBreak + sLineBreak +
+         'Its .fbk file will be permanently deleted from disk; this backup can ' +
+         'no longer be restored. Only its trace will remain in the history: ' +
+         'a record that it existed, marked as retired, but without the file ' +
+         'on disk.';
    end
    else if IsFull then begin
       MessageText :=
-         #191'Eliminar esta copia completa y todas sus copias incrementales?' +
+         'Delete this full backup and all its incremental backups?' +
          sLineBreak + sLineBreak +
-         'Se borrar'#225'n definitivamente del disco todos los archivos .nbk de esta ' +
-         'copia completa y de sus incrementales, as'#237' que esta cadena ya no se ' +
-         'podr'#225' restaurar. Solo quedar'#225' su huella en el historial: ' +
-         'constancia de que existieron, marcadas como retiradas, pero sin ' +
-         'archivos en el disco.';
+         'All .nbk files of this full backup and its incrementals will be ' +
+         'permanently deleted from disk, so this chain can no longer be ' +
+         'restored. Only its trace will remain in the history: ' +
+         'a record that they existed, marked as retired, but without ' +
+         'files on disk.';
    end
    else begin
       MessageText :=
-         #191'Eliminar esta copia incremental?' + sLineBreak + sLineBreak +
-         'Se borrar'#225' definitivamente su archivo .nbk del disco; esta copia ya ' +
-         'no se podr'#225' restaurar. Solo quedar'#225' su huella en el historial: ' +
-         'constancia de que existi'#243', marcada como retirada, pero sin archivos ' +
-         'en el disco.';
+         'Delete this incremental backup?' + sLineBreak + sLineBreak +
+         'Its .nbk file will be permanently deleted from disk; this backup can ' +
+         'no longer be restored. Only its trace will remain in the history: ' +
+         'a record that it existed, marked as retired, but without files ' +
+         'on disk.';
    end;
     if MessageBox(Handle, PChar(Localize(MessageText)), 'FirebirdBackups',
       MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
@@ -1058,10 +1058,10 @@ begin
    if DeleteResult.ErrorMessage <> '' then begin
       AddBackupDeletionLog(DatabaseId, DatabaseName,
          CActivitySeverityError,
-         'No se pudo eliminar la copia seleccionada.',
+         'Could not delete the selected backup.',
          DeleteResult.ErrorMessage);
       MessageBox(Handle,
-         PChar(Localize('No se pudo eliminar la copia seleccionada.' + sLineBreak +
+         PChar(Localize('Could not delete the selected backup.' + sLineBreak +
             sLineBreak) + DeleteResult.ErrorMessage),
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
@@ -1070,26 +1070,26 @@ begin
    if (DeleteResult.RunsRetired = 0) and
       (DeleteResult.FilesDeleted = 0) then begin
       MessageBox(Handle,
-         PChar(Localize('La copia ya estaba retirada; no hab'#237'a archivos que eliminar.')),
+         PChar(Localize('The backup was already retired; there were no files to delete.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
       Exit;
    end;
 
    if IsLogical then begin
       LogMessage := Format(
-         'Copia l'#243'gica retirada manualmente: %d registro(s), %d archivo(s) eliminado(s).',
+         'Logical backup manually retired: %d record(s), %d file(s) deleted.',
          [DeleteResult.RunsRetired, DeleteResult.FilesDeleted]);
       LogCategory := 'logical';
    end
    else if IsFull then begin
       LogMessage := Format(
-         'Copia completa retirada manualmente: %d registro(s), %d archivo(s) eliminado(s).',
+         'Full backup manually retired: %d record(s), %d file(s) deleted.',
          [DeleteResult.RunsRetired, DeleteResult.FilesDeleted]);
       LogCategory := 'backup';
    end
    else begin
       LogMessage := Format(
-         'Copia incremental retirada manualmente: %d archivo(s) eliminado(s).',
+         'Incremental backup manually retired: %d file(s) deleted.',
          [DeleteResult.FilesDeleted]);
       LogCategory := 'backup';
    end;
@@ -1111,7 +1111,7 @@ begin
       if DetailText <> '' then begin
          DetailText := DetailText + sLineBreak;
       end;
-      DetailText := DetailText + Format('Archivos ausentes: %d.',
+      DetailText := DetailText + Format('Missing files: %d.',
          [DeleteResult.FilesMissing]);
    end;
    AddBackupDeletionLog(DatabaseId, DatabaseName, Severity, LogMessage,
@@ -1136,12 +1136,12 @@ begin
 
    MessageText := Format(
       Localize(
-         #191'Eliminar la entrada "%s" del registro de copias de seguridad?' + sLineBreak +
+         'Delete the entry "%s" from the backup registry?' + sLineBreak +
          sLineBreak +
-         'Se eliminar'#225'n tambi'#233'n su programaci'#243'n, sus credenciales guardadas, su ' +
-         'historial de ejecuciones y su registro de actividad. Ni los archivos de copia de ' +
-         'seguridad ni el archivo de la base de datos ser'#225'n eliminados ni modificados ' +
-         'en absoluto.'),
+         'Its schedule, stored credentials, its ' +
+         'execution history and its activity log will also be deleted. Neither the backup ' +
+         'files nor the database file will be deleted or modified ' +
+         'at all.'),
       [ANode.Text]);
     if MessageBox(Handle, PChar(MessageText), 'FirebirdBackups',
       MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) <> IDYES then begin
@@ -1153,13 +1153,13 @@ begin
 
    if not FConfigurationDatabase.DeleteDatabase(DatabaseId) then begin
       MessageBox(Handle,
-         PChar(Localize('No se pudo eliminar la entrada del registro.')),
+         PChar(Localize('Could not delete the registry entry.')),
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
    end;
    if not DeleteFirebirdCredential(DatabaseId) then begin
       MessageBox(Handle,
-         PChar(Localize('No se pudieron eliminar las credenciales guardadas de la base de datos.')),
+         PChar(Localize('Could not delete the stored credentials for the database.')),
          'FirebirdBackups', MB_OK or MB_ICONWARNING);
    end;
    LoadDatabaseNodes;
@@ -1180,7 +1180,7 @@ begin
    end;
    if not FConfigurationDatabase.GetDatabaseById(DatabaseId, DatabaseReference) then begin
       MessageBox(Handle,
-         PChar(Localize('No se encontr'#243' la base de datos seleccionada.')),
+         PChar(Localize('The selected database was not found.')),
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
    end;
@@ -1231,7 +1231,7 @@ begin
    if not FConfigurationDatabase.GetDatabaseById(DatabaseId,
       DatabaseReference) then begin
       MessageBox(Handle,
-         PChar(Localize('No se encontr'#243' la base de datos seleccionada.')),
+         PChar(Localize('The selected database was not found.')),
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
    end;
@@ -1363,8 +1363,8 @@ begin
       ((FBackupScheduler <> nil) and FBackupScheduler.IsRunning) or
       ((FBackupVerification <> nil) and FBackupVerification.IsRunning) then begin
       MessageBox(Handle,
-         PChar(Localize('No se puede cambiar el modo de servicio mientras hay una copia ' +
-            'o una verificaci'#243'n en curso.')),
+         PChar(Localize('Cannot change service mode while a backup ' +
+            'or a verification is in progress.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
       Exit;
    end;
@@ -1454,7 +1454,7 @@ begin
          AddDatabaseNode(DatabaseReference);
       end;
       if Length(DatabaseReferences) = 0 then begin
-          DatabaseStatusBar.SimpleText := Localize('No hay bases de datos registradas');
+          DatabaseStatusBar.SimpleText := Localize('No databases registered');
       end;
 
       SelectedNode := nil;
@@ -1700,15 +1700,15 @@ begin
    if IsAnyBackupRunning then begin
       CanClose := False;
       MessageBox(Handle,
-         PChar(Localize('Hay una operaci'#243'n en curso. Espere a que termine para cerrar la aplicaci'#243'n.')),
+         PChar(Localize('An operation is in progress. Wait for it to finish before closing the application.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end
    else if (FBackupVerification <> nil) and
       FBackupVerification.IsRunning then begin
       CanClose := False;
       MessageBox(Handle,
-         PChar(Localize('Hay una verificaci'#243'n de restauraci'#243'n en curso. ' +
-            'Espere a que termine para cerrar la aplicaci'#243'n.')),
+         PChar(Localize('A restore verification is in progress. ' +
+            'Wait for it to finish before closing the application.')),
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
    end;
 end;
@@ -1743,7 +1743,7 @@ begin
          FActivityLogLoadedDatabaseId := 0;
          FActivityLogSelectedId := 0;
          FActivityLogLastSeenId := LatestLogId;
-          LogHeaderLabel.Caption := Localize('Registro de actividad');
+          LogHeaderLabel.Caption := Localize('Activity log');
          LogListView.Items.Clear;
          LogDetailMemo.Text := '';
          Exit;
@@ -1816,15 +1816,15 @@ begin
       UpdateActivityLogDetail;
 
       if GetSelectedDatabaseName <> '' then begin
-         LogHeaderLabel.Caption := Localize('Actividad de ') +
+         LogHeaderLabel.Caption := Localize('Activity of ') +
             GetSelectedDatabaseName;
       end
       else begin
-         LogHeaderLabel.Caption := Localize('Registro de actividad');
+         LogHeaderLabel.Caption := Localize('Activity log');
       end;
    except
       on E: Exception do begin
-         LogDetailMemo.Text := Localize('No se pudo cargar el registro: ') +
+         LogDetailMemo.Text := Localize('Could not load the log: ') +
             E.Message;
       end;
    end;
@@ -1900,38 +1900,37 @@ begin
    end;
    if Progress.Kind = bokBackup then begin
       if Progress.Method = bmGbak then begin
-         LevelText := 'l'#243'gica';
+         LevelText := 'Logical backup';
       end
       else begin
          LevelText := BackupLevelName(Progress.Level);
       end;
       if Progress.DatabaseName <> '' then begin
-         BackupProgressLabel.Caption := Localize('Copia ' + LevelText +
-            ' en curso: ') + Progress.DatabaseName;
+         BackupProgressLabel.Caption := Localize(LevelText +
+            ' in progress: ') + Progress.DatabaseName;
       end
       else begin
-         BackupProgressLabel.Caption := Localize('Copia ' + LevelText +
-            ' en curso');
+         BackupProgressLabel.Caption := Localize(LevelText + ' in progress');
       end;
    end
    else if Progress.Kind = bokRestore then begin
       if Progress.DatabaseName <> '' then begin
-         BackupProgressLabel.Caption := Localize('Generando base de datos (' +
+         BackupProgressLabel.Caption := Localize('Generating database (' +
             MethodText + '): ') + Progress.DatabaseName;
       end
       else begin
-         BackupProgressLabel.Caption := Localize('Generando base de datos (' +
+         BackupProgressLabel.Caption := Localize('Generating database (' +
             MethodText + ')');
       end;
    end
    else begin
       if Progress.DatabaseName <> '' then begin
-         BackupProgressLabel.Caption := Localize('Generando base para verificaci'#243'n (' +
+         BackupProgressLabel.Caption := Localize('Generating database for verification (' +
             MethodText + '): ') + Progress.DatabaseName;
       end
       else begin
          BackupProgressLabel.Caption :=
-            Localize('Generando base para verificaci'#243'n (' + MethodText + ')');
+            Localize('Generating database for verification (' + MethodText + ')');
       end;
    end;
    BackupProgressBar.Position := Progress.Percent;
@@ -1981,11 +1980,11 @@ var
       AFoundImage.Visible := AInstalled;
       ANotFoundImage.Visible := not AInstalled;
       if AInstalled then begin
-         AStatusLabel.Caption := Localize(AToolName + ' instalado');
+         AStatusLabel.Caption := Localize(AToolName + ' installed');
          AStatusLabel.Font.Color := clGreen;
       end
       else begin
-         AStatusLabel.Caption := Localize(AToolName + ' no instalado');
+         AStatusLabel.Caption := Localize(AToolName + ' not installed');
          AStatusLabel.Font.Color := clMaroon;
       end;
    end;
@@ -2005,23 +2004,23 @@ begin
    ServerNotFoundImage.Visible := not FServerRunning;
 
    if EnvironmentStatus.ServerState = fssNotInstalled then begin
-      ServerStatusDetailLabel.Caption := Localize('Servidor Firebird no detectado');
+      ServerStatusDetailLabel.Caption := Localize('Firebird server not detected');
       ServerStatusDetailLabel.Font.Color := clMaroon;
    end
    else begin
       if EnvironmentStatus.ServerVersion <> '' then begin
-         ServerLabel := 'Servidor Firebird ' + EnvironmentStatus.ServerVersion;
+         ServerLabel := 'Firebird server ' + EnvironmentStatus.ServerVersion;
       end
       else begin
-         ServerLabel := 'Servidor Firebird (versi'#243'n desconocida)';
+         ServerLabel := 'Firebird server (unknown version)';
       end;
       if EnvironmentStatus.ServerState = fssRunning then begin
          ServerStatusDetailLabel.Caption :=
-            Localize(ServerLabel + ' en ejecuci'#243'n');
+            Localize(ServerLabel + ' running');
          ServerStatusDetailLabel.Font.Color := clGreen;
       end
       else begin
-         ServerStatusDetailLabel.Caption := Localize(ServerLabel + ' detenido');
+         ServerStatusDetailLabel.Caption := Localize(ServerLabel + ' stopped');
          ServerStatusDetailLabel.Font.Color := clMaroon;
       end;
    end;
@@ -2050,7 +2049,7 @@ begin
       DatabaseStatusBar.SimpleText := DatabaseReference.DatabasePath;
    end
    else begin
-       DatabaseStatusBar.SimpleText := Localize('No hay bases de datos registradas');
+       DatabaseStatusBar.SimpleText := Localize('No databases registered');
    end;
 end;
 

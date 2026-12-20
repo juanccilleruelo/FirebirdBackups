@@ -1,7 +1,7 @@
 object ToolPathsForm: TToolPathsForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Rutas de herramientas'
+  Caption = 'Tool paths'
   ClientHeight = 320
   ClientWidth = 660
   Color = clBtnFace
@@ -19,9 +19,7 @@ object ToolPathsForm: TToolPathsForm
     Height = 32
     AutoSize = False
     Caption =
-      'Las rutas se detectan autom'#225'ticamente a partir de la instalaci'#243'n de ' +
-      'Firebird. Si deja una ruta vac'#237'a o pulsa Restaurar autom'#225'tico, se usar'#225' ' +
-      'la detecci'#243'n autom'#225'tica.'
+      'Paths are detected automatically from the Firebird installation. If you leave a path empty or click Restore automatic, automatic detection will be used.'
     WordWrap = True
   end
   object GbakPathLabel: TLabel
@@ -43,7 +41,7 @@ object ToolPathsForm: TToolPathsForm
     Top = 80
     Width = 90
     Height = 27
-    Caption = 'Examinar...'
+    Caption = 'Browse...'
     TabOrder = 1
     OnClick = GbakBrowseButtonClick
   end
@@ -66,7 +64,7 @@ object ToolPathsForm: TToolPathsForm
     Top = 140
     Width = 90
     Height = 27
-    Caption = 'Examinar...'
+    Caption = 'Browse...'
     TabOrder = 3
     OnClick = NbackupBrowseButtonClick
   end
@@ -89,7 +87,7 @@ object ToolPathsForm: TToolPathsForm
     Top = 200
     Width = 90
     Height = 27
-    Caption = 'Examinar...'
+    Caption = 'Browse...'
     TabOrder = 5
     OnClick = IsqlBrowseButtonClick
   end
@@ -98,7 +96,7 @@ object ToolPathsForm: TToolPathsForm
     Top = 244
     Width = 200
     Height = 27
-    Caption = 'Restaurar autom'#225'tico'
+    Caption = 'Restore automatic'
     TabOrder = 6
     OnClick = RestoreDefaultsButtonClick
   end
@@ -107,7 +105,7 @@ object ToolPathsForm: TToolPathsForm
     Top = 282
     Width = 90
     Height = 28
-    Caption = 'Aceptar'
+    Caption = 'OK'
     Default = True
     TabOrder = 7
     OnClick = AcceptButtonClick
@@ -118,13 +116,13 @@ object ToolPathsForm: TToolPathsForm
     Width = 90
     Height = 28
     Cancel = True
-    Caption = 'Cancelar'
+    Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 8
   end
   object ToolPathDialog: TOpenDialog
     Filter =
-      'Ejecutables (*.exe)|*.exe|Todos los archivos (*.*)|*.*'
+      'Executables (*.exe)|*.exe|All files (*.*)|*.*'
     Options = [ofHideReadOnly, ofFileMustExist, ofEnableSizing]
     Left = 600
     Top = 248

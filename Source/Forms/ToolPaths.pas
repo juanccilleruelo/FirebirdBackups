@@ -71,7 +71,7 @@ begin
    except
       on E: Exception do begin
           MessageBox(Handle,
-             PChar(Localize('No se pudo guardar la configuraci'#243'n de rutas.') +
+             PChar(Localize('Could not save the path settings.') +
                 sLineBreak + sLineBreak + E.Message),
             CFirebirdBackupsCaption, MB_OK or MB_ICONERROR);
          Exit;
@@ -101,7 +101,7 @@ end;
 
 procedure TToolPathsForm.GbakBrowseButtonClick(Sender: TObject);
 begin
-   BrowseForPath(GbakPathEdit, 'Seleccionar gbak.exe');
+   BrowseForPath(GbakPathEdit, 'Select gbak.exe');
 end;
 
 procedure TToolPathsForm.Initialize(
@@ -140,12 +140,12 @@ end;
 
 procedure TToolPathsForm.IsqlBrowseButtonClick(Sender: TObject);
 begin
-   BrowseForPath(IsqlPathEdit, 'Seleccionar isql.exe');
+   BrowseForPath(IsqlPathEdit, 'Select isql.exe');
 end;
 
 procedure TToolPathsForm.NbackupBrowseButtonClick(Sender: TObject);
 begin
-   BrowseForPath(NbackupPathEdit, 'Seleccionar nbackup.exe');
+   BrowseForPath(NbackupPathEdit, 'Select nbackup.exe');
 end;
 
 procedure TToolPathsForm.RestoreDefaultsButtonClick(Sender: TObject);

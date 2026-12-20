@@ -150,7 +150,7 @@ begin
    if not GetLocalFileSize(ARequest.DatabasePath, SourceSize) or
       (SourceSize <= 0) then begin
       Result.ErrorMessage :=
-         'No se pudo determinar el tama'#241'o de la base de datos.';
+         'Could not determine the database size.';
       Exit;
    end;
    Result.SourceSize := SourceSize;
@@ -158,7 +158,7 @@ begin
    if not NormalizeDirectoryPath(ARequest.DestinationPath,
       DestinationPath) then begin
       Result.ErrorMessage :=
-         'El directorio de destino no existe o no es v'#225'lido.';
+         'The destination directory does not exist or is invalid.';
       Exit;
    end;
    Result.DestinationPath := DestinationPath;
@@ -191,18 +191,18 @@ begin
       Exit;
    end;
    if Result.ExitCode <> 0 then begin
-      Result.ErrorMessage := 'gbak finaliz'#243' con c'#243'digo ' +
+      Result.ErrorMessage := 'gbak exited with code ' +
          IntToStr(Result.ExitCode) + '.';
       Exit;
    end;
    if not FileExists(Result.BackupFilePath) then begin
       Result.ErrorMessage :=
-         'gbak termin'#243' correctamente pero no se cre'#243' el archivo de copia.';
+         'gbak completed successfully but the backup file was not created.';
       Exit;
    end;
    if not GetLocalFileSize(Result.BackupFilePath, Result.OutputSize) or
       (Result.OutputSize <= 0) then begin
-      Result.ErrorMessage := 'La copia generada est'#225' vac'#237'a.';
+      Result.ErrorMessage := 'The generated backup is empty.';
       Exit;
    end;
    Result.Success := True;
@@ -249,18 +249,18 @@ begin
       Exit;
    end;
    if Result.ExitCode <> 0 then begin
-      Result.ErrorMessage := 'gbak finaliz'#243' con c'#243'digo ' +
+      Result.ErrorMessage := 'gbak exited with code ' +
          IntToStr(Result.ExitCode) + '.';
       Exit;
    end;
    if not FileExists(Result.RestoredDatabasePath) then begin
       Result.ErrorMessage :=
-         'gbak termin'#243' correctamente pero no se cre'#243' la base restaurada.';
+         'gbak completed successfully but the restored database was not created.';
       Exit;
    end;
    if not GetLocalFileSize(Result.RestoredDatabasePath, Result.OutputSize) or
       (Result.OutputSize <= 0) then begin
-      Result.ErrorMessage := 'La base restaurada est'#225' vac'#237'a.';
+      Result.ErrorMessage := 'The restored database is empty.';
       Exit;
    end;
    Result.Success := True;
@@ -289,7 +289,7 @@ begin
       if Result <> '' then begin
          Result := Result + sLineBreak;
       end;
-      Result := Result + 'C'#243'digo de salida: ' +
+      Result := Result + 'Exit code: ' +
          IntToStr(AResult.ExitCode);
    end;
 end;
@@ -317,7 +317,7 @@ begin
       if Result <> '' then begin
          Result := Result + sLineBreak;
       end;
-      Result := Result + 'C'#243'digo de salida: ' +
+      Result := Result + 'Exit code: ' +
          IntToStr(AResult.ExitCode);
    end;
 end;

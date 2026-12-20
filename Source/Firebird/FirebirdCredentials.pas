@@ -102,33 +102,33 @@ begin
       fatServer:
          begin
             if Trim(ACredential.UserName) = '' then begin
-               AErrorMessage := 'El usuario no puede estar vac'#237'o.';
+               AErrorMessage := 'The user name cannot be empty.';
                Exit;
             end;
             if ACredential.Password = '' then begin
-               AErrorMessage := 'La contrase'#241'a no puede estar vac'#237'a.';
+               AErrorMessage := 'The password cannot be empty.';
                Exit;
             end;
          end;
       fatFile:
          begin
             if Trim(ACredential.UserName) = '' then begin
-               AErrorMessage := 'El usuario no puede estar vac'#237'o.';
+               AErrorMessage := 'The user name cannot be empty.';
                Exit;
             end;
             if Trim(ACredential.PasswordFile) = '' then begin
                AErrorMessage :=
-                  'El archivo de contrase'#241'a no puede estar vac'#237'o.';
+                  'The password file cannot be empty.';
                Exit;
             end;
             if not FileExists(ACredential.PasswordFile) then begin
                AErrorMessage :=
-                  'El archivo de contrase'#241'a no existe.';
+                  'The password file does not exist.';
                Exit;
             end;
             if TFile.GetSize(ACredential.PasswordFile) = 0 then begin
                AErrorMessage :=
-                  'El archivo de contrase'#241'a est'#225' vac'#237'o.';
+                  'The password file is empty.';
                Exit;
             end;
          end;
@@ -228,26 +228,26 @@ begin
       except
          on E: Exception do begin
             AErrorMessage :=
-               'El formato de las credenciales guardadas no es v'#225'lido: ' +
+               'The format of the stored credentials is not valid: ' +
                E.Message;
             Exit;
          end;
       end;
       if (Root = nil) or not (Root is TJSONObject) then begin
          AErrorMessage :=
-            'El formato de las credenciales guardadas no es v'#225'lido.';
+            'The format of the stored credentials is not valid.';
          Exit;
       end;
       if not JsonStringValue(TJSONObject(Root), 'auth_type',
          AuthTypeText) then begin
          AErrorMessage :=
-            'El tipo de autenticaci'#243'n guardado no es v'#225'lido.';
+            'The stored authentication type is not valid.';
          Exit;
       end;
       if not FirebirdAuthTypeFromString(AuthTypeText,
          ACredential.AuthType) then begin
          AErrorMessage :=
-            'El tipo de autenticaci'#243'n guardado no es v'#225'lido.';
+            'The stored authentication type is not valid.';
          Exit;
       end;
       JsonStringValue(TJSONObject(Root), 'user_name',
@@ -290,7 +290,7 @@ begin
    if not CryptProtectData(@InBlob, nil, nil, nil, nil,
       CProtectLocalMachine, @OutBlob) then begin
       AErrorMessage :=
-         'No se pudo cifrar la credencial del servicio: ' +
+         'Could not encrypt the service credential: ' +
          SysErrorMessage(GetLastError);
       Exit;
    end;
@@ -324,7 +324,7 @@ begin
    if not CryptUnprotectData(@InBlob, nil, nil, nil, nil, 0,
       @OutBlob) then begin
       AErrorMessage :=
-         'No se pudo descifrar la credencial del servicio: ' +
+         'Could not decrypt the service credential: ' +
          SysErrorMessage(GetLastError);
       Exit;
    end;
@@ -379,15 +379,15 @@ begin
       if not RestrictServiceCredentialAcl(FileName) then begin
          TFile.Delete(FileName);
          AErrorMessage :=
-            'No se pudieron restringir los permisos de la credencial ' +
-            'del servicio.';
+            'Could not restrict the permissions of the credential ' +
+            'for the service.';
          Exit;
       end;
       Result := True;
    except
       on E: Exception do begin
          AErrorMessage :=
-            'No se pudo guardar la credencial para el servicio: ' + E.Message;
+            'Could not save the credential for the service: ' + E.Message;
       end;
    end;
 end;
@@ -414,7 +414,7 @@ begin
    except
       on E: Exception do begin
          AErrorMessage :=
-            'No se pudo leer la credencial del servicio: ' + E.Message;
+            'Could not read the service credential: ' + E.Message;
          Exit;
       end;
    end;
@@ -469,7 +469,7 @@ begin
    BlobText := BuildCredentialJson(ACredential, StoredName);
    BlobBytes := TEncoding.UTF8.GetBytes(BlobText);
    if Length(BlobBytes) > CRED_MAX_CREDENTIAL_BLOB_SIZE then begin
-      AErrorMessage := 'Las credenciales son demasiado largas.';
+      AErrorMessage := 'The credentials are too long.';
       Exit;
    end;
 
@@ -486,7 +486,7 @@ begin
 
    if not CredWriteW(@Credential, 0) then begin
       ErrorCode := GetLastError;
-      AErrorMessage := 'No se pudieron guardar las credenciales: ' +
+      AErrorMessage := 'Could not save the credentials: ' +
          SysErrorMessage(ErrorCode);
       Exit;
    end;
@@ -520,7 +520,7 @@ begin
    if not CredReadW(PChar(TargetName), CRED_TYPE_GENERIC, 0, Credential) then begin
       ErrorCode := GetLastError;
       if ErrorCode <> CErrorNotFound then begin
-         AErrorMessage := 'No se pudieron leer las credenciales: ' +
+         AErrorMessage := 'Could not read the credentials: ' +
             SysErrorMessage(ErrorCode);
       end;
       Exit;

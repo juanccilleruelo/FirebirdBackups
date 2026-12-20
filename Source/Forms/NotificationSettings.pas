@@ -62,8 +62,8 @@ begin
    if (not TryStrToInt(Trim(MaxAgeDaysEdit.Text), MaxAgeDays)) or
       (MaxAgeDays < 1) or (MaxAgeDays > 365) then begin
       MessageBox(Handle,
-         PChar(Localize('La antig'#252'edad m'#225'xima debe ser un n'#250'mero de ' +
-            'd'#237'as entre 1 y 365.')),
+         PChar(Localize('The maximum age must be a number of ' +
+            'days between 1 and 365.')),
          'FirebirdBackups', MB_OK or MB_ICONERROR);
       Exit;
    end;
@@ -72,7 +72,7 @@ begin
    except
       on E: Exception do begin
          MessageBox(Handle,
-            PChar(Localize('No se pudo guardar la configuraci'#243'n de notificaciones.') +
+            PChar(Localize('Could not save the notification settings.') +
                sLineBreak + sLineBreak + E.Message),
             'FirebirdBackups', MB_OK or MB_ICONERROR);
          Exit;
