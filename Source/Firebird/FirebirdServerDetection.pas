@@ -16,7 +16,9 @@ type
     IsqlPath         : string;
   end;
 
-function DetectFirebirdEnvironment: TFirebirdEnvironmentStatus;
+function DetectFirebirdEnvironment: TFirebirdEnvironmentStatus; overload;
+function DetectFirebirdEnvironment(const AGbakPath, ANbackupPath,
+   AIsqlPath: string): TFirebirdEnvironmentStatus; overload;
 
 implementation
 
@@ -311,6 +313,12 @@ begin
 end;
 
 function DetectFirebirdEnvironment: TFirebirdEnvironmentStatus;
+begin
+   Result := DetectFirebirdEnvironment('', '', '');
+end;
+
+function DetectFirebirdEnvironment(const AGbakPath, ANbackupPath,
+   AIsqlPath: string): TFirebirdEnvironmentStatus;
 var
    ServiceManager          : SC_HANDLE;
    ServiceInstalled        : Boolean;
@@ -371,20 +379,42 @@ begin
       ExecutablePath := ServiceInstalledExe;
    end;
 
-   if ExecutablePath = '' then begin
-      Exit;
+   if ExecutablePath <> '' then begin
+      Result.ServerVersion := GetFileProductVersion(ExecutablePath);
+      ToolsDirectory := ExtractFileDir(ExecutablePath);
+   end
+   else begin
+      ToolsDirectory := '';
    end;
 
-   Result.ServerVersion := GetFileProductVersion(ExecutablePath);
-   ToolsDirectory := ExtractFileDir(ExecutablePath);
-   Result.GbakPath := IncludeTrailingPathDelimiter(ToolsDirectory) + 'gbak.exe';
-   Result.NbackupPath := IncludeTrailingPathDelimiter(ToolsDirectory) +
-      'nbackup.exe';
-   Result.IsqlPath := IncludeTrailingPathDelimiter(ToolsDirectory) +
-      'isql.exe';
-   Result.GbakInstalled := FileExists(Result.GbakPath);
-   Result.NbackupInstalled := FileExists(Result.NbackupPath);
-   Result.IsqlInstalled := FileExists(Result.IsqlPath);
+   if Trim(AGbakPath) <> '' then begin
+      Result.GbakPath := Trim(AGbakPath);
+   end
+   else if ToolsDirectory <> '' then begin
+      Result.GbakPath := IncludeTrailingPathDelimiter(ToolsDirectory) +
+         'gbak.exe';
+   end;
+   if Trim(ANbackupPath) <> '' then begin
+      Result.NbackupPath := Trim(ANbackupPath);
+   end
+   else if ToolsDirectory <> '' then begin
+      Result.NbackupPath := IncludeTrailingPathDelimiter(ToolsDirectory) +
+         'nbackup.exe';
+   end;
+   if Trim(AIsqlPath) <> '' then begin
+      Result.IsqlPath := Trim(AIsqlPath);
+   end
+   else if ToolsDirectory <> '' then begin
+      Result.IsqlPath := IncludeTrailingPathDelimiter(ToolsDirectory) +
+         'isql.exe';
+   end;
+
+   Result.GbakInstalled := (Result.GbakPath <> '') and
+      FileExists(Result.GbakPath);
+   Result.NbackupInstalled := (Result.NbackupPath <> '') and
+      FileExists(Result.NbackupPath);
+   Result.IsqlInstalled := (Result.IsqlPath <> '') and
+      FileExists(Result.IsqlPath);
    if not Result.GbakInstalled then begin
       Result.GbakPath := '';
    end;

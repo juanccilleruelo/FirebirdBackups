@@ -166,6 +166,7 @@ var
    ErrorMessage      : string;
    ResultText        : string;
    CheckResult       : TFirebirdConnectionCheckResult;
+   ToolPaths         : TToolPathSettings;
 begin
    BuildCredential(Credential);
    if not ValidateFirebirdCredential(Credential, ErrorMessage) then begin
@@ -174,7 +175,9 @@ begin
       Exit;
    end;
 
-   EnvironmentStatus := DetectFirebirdEnvironment;
+   ToolPaths := FConfigurationDatabase.GetToolPaths;
+   EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
+      ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
       ResultText := 'El servidor Firebird no est'#225' en ejecuci'#243'n.';
       ClearConnectionStatus;

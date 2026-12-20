@@ -31,6 +31,7 @@ uses
    LogicalSchedule in 'Source\Forms\LogicalSchedule.pas' {LogicalScheduleForm},
    NotificationSettings in 'Source\Forms\NotificationSettings.pas'
       {NotificationSettingsForm},
+   ToolPaths in 'Source\Forms\ToolPaths.pas' {ToolPathsForm},
    Main in 'Source\Forms\Main.pas' {MainForm};
 
 {$R *.res}

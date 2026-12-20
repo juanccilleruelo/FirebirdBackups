@@ -115,6 +115,9 @@
         <DCCReference Include="Source\Forms\NotificationSettings.pas">
             <Form>NotificationSettingsForm</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\ToolPaths.pas">
+            <Form>ToolPathsForm</Form>
+        </DCCReference>
         <DCCReference Include="Source\Forms\Main.pas">
             <Form>MainForm</Form>
         </DCCReference>

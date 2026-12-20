@@ -81,6 +81,7 @@ type
     FileExitMenuItem: TMenuItem;
     ViewMenuItem: TMenuItem;
     SettingsMenuItem: TMenuItem;
+    ToolPathsMenuItem: TMenuItem;
     NotificationSettingsMenuItem: TMenuItem;
     HelpMenuItem: TMenuItem;
     HelpAboutMenuItem: TMenuItem;
@@ -105,6 +106,9 @@ type
     NbackupFoundImage: TImage;
     NbackupNotFoundImage: TImage;
     NbackupStatusLabel: TLabel;
+    IsqlFoundImage: TImage;
+    IsqlNotFoundImage: TImage;
+    IsqlStatusLabel: TLabel;
     LogHeaderPanel: TPanel;
     LogHeaderLabel: TLabel;
     LogListView: TListView;
@@ -157,6 +161,7 @@ type
     procedure RestoreBackupMenuItemClick(Sender: TObject);
     procedure SchedulerTimerTimer(Sender: TObject);
     procedure ShowRetiredCheckBoxClick(Sender: TObject);
+    procedure ToolPathsMenuItemClick(Sender: TObject);
     procedure ViewActivityLogMenuItemClick(Sender: TObject);
   end;
 
@@ -171,6 +176,7 @@ uses
    LogicalSchedule,
    NotificationSettings,
    Schedule,
+   ToolPaths,
    FirebirdServerDetection,
    FirebirdCredentials,
    System.Generics.Collections,
@@ -395,6 +401,8 @@ begin
    end;
    PruneAllRetiredBackupHistory(FConfigurationDatabase);
    EnsureLogicalStateImages;
+   IsqlFoundImage.Picture.Assign(GbakFoundImage.Picture);
+   IsqlNotFoundImage.Picture.Assign(GbakNotFoundImage.Picture);
    LoadDatabaseNodes;
    UpdateFirebirdServerStatus;
    FBackupScheduler := TBackupScheduler.Create(FConfigurationDatabase);
@@ -1288,6 +1296,24 @@ begin
    end;
 end;
 
+procedure TMainForm.ToolPathsMenuItemClick(Sender: TObject);
+var
+   ToolPathsForm: TToolPathsForm;
+begin
+   if FConfigurationDatabase = nil then begin
+      Exit;
+   end;
+   ToolPathsForm := TToolPathsForm.Create(Self);
+   try
+      ToolPathsForm.Initialize(FConfigurationDatabase);
+      if ToolPathsForm.ShowModal = mrOk then begin
+         UpdateFirebirdServerStatus;
+      end;
+   finally
+      ToolPathsForm.Free;
+   end;
+end;
+
 procedure TMainForm.LoadDatabaseNodes;
 var
    DatabaseReference  : TDatabaseReference;
@@ -1823,6 +1849,7 @@ procedure TMainForm.UpdateFirebirdServerStatus;
 var
    EnvironmentStatus : TFirebirdEnvironmentStatus;
    ServerLabel       : string;
+   ToolPaths         : TToolPathSettings;
 
    procedure SetToolStatus(AFoundImage, ANotFoundImage: TImage;
       AStatusLabel: TLabel; AInstalled: Boolean; const AToolName: string);
@@ -1840,7 +1867,14 @@ var
    end;
 
 begin
-   EnvironmentStatus := DetectFirebirdEnvironment;
+   if FConfigurationDatabase <> nil then begin
+      ToolPaths := FConfigurationDatabase.GetToolPaths;
+   end
+   else begin
+      ToolPaths := Default(TToolPathSettings);
+   end;
+   EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
+      ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    FServerRunning := EnvironmentStatus.ServerState = fssRunning;
 
    ServerFoundImage.Visible := FServerRunning;
@@ -1871,6 +1905,8 @@ begin
       EnvironmentStatus.GbakInstalled, 'gbak.exe');
    SetToolStatus(NbackupFoundImage, NbackupNotFoundImage, NbackupStatusLabel,
       EnvironmentStatus.NbackupInstalled, 'nbackup.exe');
+   SetToolStatus(IsqlFoundImage, IsqlNotFoundImage, IsqlStatusLabel,
+      EnvironmentStatus.IsqlInstalled, 'isql.exe');
 
    AddDatabaseToolButton.Enabled := FServerRunning;
    DatabaseTreeView.Enabled := FServerRunning;

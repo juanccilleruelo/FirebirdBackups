@@ -2,7 +2,7 @@
 
 Gestor de copias de seguridad Firebird para Windows, desarrollado en Delphi. Está pensado para el cliente o administrador que necesita una operación sencilla y fiable, no un administrador completo de bases de datos.
 
-La aplicación orquesta las utilidades oficiales de Firebird (`gbak` y `nbackup`): configura las bases, ejecuta las copias, conserva los artefactos necesarios, registra evidencias, avisa de fallos y comprueba periódicamente que una copia se puede restaurar.
+La aplicación orquesta las utilidades oficiales de Firebird (`gbak`, `nbackup` e `isql`): configura las bases, ejecuta las copias, conserva los artefactos necesarios, registra evidencias, avisa de fallos y comprueba periódicamente que una copia se puede restaurar.
 
 ## Estado
 
@@ -18,7 +18,7 @@ El plan inicial está disponible en [PLAN.md](PLAN.md) y las reglas de trabajo e
 ## Alcance del MVP
 
 - Registrar varias bases Firebird mediante ruta `.fdb` o alias, junto con sus credenciales seguras.
-- Registrar y validar las rutas físicas a `gbak.exe` y `nbackup.exe`.
+- Registrar y validar las rutas físicas a `gbak.exe`, `nbackup.exe` e `isql.exe`, con detección automática y posibilidad de indicar rutas propias.
 - Ejecutar copias lógicas con `gbak`, copias físicas completas/incrementales con `nbackup` y políticas combinadas.
 - Programar copias y aplicar retención, respetando las dependencias de las cadenas incrementales.
 - Usar destinos locales, compartidos de red o carpetas sincronizadas.
@@ -217,6 +217,21 @@ ventana y se registran en el historial de actividad.
 
 Los errores de validación y de comprobación de la conexión se muestran en la
 propia ventana, debajo de los campos, sin abrir cuadros de diálogo.
+
+## Rutas de herramientas
+
+Al arrancar, la aplicación detecta `gbak.exe`, `nbackup.exe` e `isql.exe` a
+partir de la instalación local de Firebird. El panel de entorno de la ventana
+principal muestra el estado de las tres herramientas.
+
+En **Configuración > Rutas de herramientas...** se muestran las rutas efectivas
+y se pueden sustituir por rutas propias. Una ruta vacía o el botón **Restaurar
+automático** vuelven a usar la detección automática. Los cambios se guardan en
+la configuración y se aplican a las copias, restauraciones, verificaciones y
+comprobaciones de conexión.
+
+Si una ruta configurada no existe, la herramienta aparece como no instalada en
+el panel de entorno y las operaciones que la necesitan se rechazan con un error.
 
 ## Retención
 
@@ -426,9 +441,8 @@ La interfaz de usuario, la lógica de políticas, la persistencia, la ejecución
 
 ## Próximos pasos
 
-1. Integrar la agenda con el Programador de tareas de Windows o con un servicio.
-2. Permitir configurar desde la interfaz el intervalo de verificación.
-3. Hacer configurables los timeouts y el margen de espacio.
+1. Integrar la agenda con el Programador de tareas de Windows o con un servicio,
+   y definir la política de recuperación de ejecuciones perdidas.
 
 ## Referencias
 

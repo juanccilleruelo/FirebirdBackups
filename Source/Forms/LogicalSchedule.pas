@@ -245,6 +245,7 @@ var
    Request          : TGbakBackupRequest;
    SourceSize       : Int64;
    Thread           : TThread;
+   ToolPaths        : TToolPathSettings;
 begin
    if FBackupRunning then begin
       Exit;
@@ -263,7 +264,9 @@ begin
       Exit;
    end;
 
-   EnvironmentStatus := DetectFirebirdEnvironment;
+   ToolPaths := FConfigurationDatabase.GetToolPaths;
+   EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
+      ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
       LogNotExecuted('el servidor Firebird no est'#225' en ejecuci'#243'n.');
       ShowError('El servidor Firebird no est'#225' en ejecuci'#243'n.');

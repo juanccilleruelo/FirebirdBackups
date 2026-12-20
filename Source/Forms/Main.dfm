@@ -113,7 +113,7 @@ object MainForm: TMainForm
       Left = 0
       Top = 0
       Width = 695
-      Height = 80
+      Height = 116
       Align = alTop
       ParentBackground = False
       TabOrder = 0
@@ -220,8 +220,8 @@ object MainForm: TMainForm
         Visible = False
       end
       object GbakFoundImage: TImage
-        Left = 312
-        Top = 38
+        Left = 24
+        Top = 76
         Width = 32
         Height = 32
         Picture.Data = {
@@ -274,8 +274,8 @@ object MainForm: TMainForm
         Visible = False
       end
       object GbakNotFoundImage: TImage
-        Left = 312
-        Top = 38
+        Left = 24
+        Top = 76
         Width = 32
         Height = 32
         Picture.Data = {
@@ -322,8 +322,8 @@ object MainForm: TMainForm
         Visible = False
       end
       object NbackupFoundImage: TImage
-        Left = 494
-        Top = 38
+        Left = 240
+        Top = 76
         Width = 32
         Height = 32
         Picture.Data = {
@@ -375,9 +375,25 @@ object MainForm: TMainForm
         Transparent = True
         Visible = False
       end
+      object IsqlFoundImage: TImage
+        Left = 456
+        Top = 76
+        Width = 32
+        Height = 32
+        Transparent = True
+        Visible = False
+      end
+      object IsqlNotFoundImage: TImage
+        Left = 456
+        Top = 76
+        Width = 32
+        Height = 32
+        Transparent = True
+        Visible = False
+      end
       object NbackupNotFoundImage: TImage
-        Left = 494
-        Top = 38
+        Left = 240
+        Top = 76
         Width = 32
         Height = 32
         Picture.Data = {
@@ -439,7 +455,7 @@ object MainForm: TMainForm
       object ServerStatusDetailLabel: TLabel
         Left = 68
         Top = 45
-        Width = 236
+        Width = 600
         Height = 18
         AutoSize = False
         Caption = 'Comprobando...'
@@ -452,9 +468,9 @@ object MainForm: TMainForm
         ParentFont = False
       end
       object GbakStatusLabel: TLabel
-        Left = 356
-        Top = 45
-        Width = 128
+        Left = 68
+        Top = 83
+        Width = 148
         Height = 18
         AutoSize = False
         Caption = 'gbak.exe'
@@ -467,8 +483,8 @@ object MainForm: TMainForm
         ParentFont = False
       end
       object NbackupStatusLabel: TLabel
-        Left = 538
-        Top = 45
+        Left = 284
+        Top = 83
         Width = 148
         Height = 18
         AutoSize = False
@@ -481,12 +497,27 @@ object MainForm: TMainForm
         Font.Style = []
         ParentFont = False
       end
+      object IsqlStatusLabel: TLabel
+        Left = 500
+        Top = 83
+        Width = 154
+        Height = 18
+        AutoSize = False
+        Caption = 'isql.exe'
+        EllipsisPosition = epEndEllipsis
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clGrayText
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+      end
     end
     object LogHostPanel: TPanel
       Left = 0
-      Top = 80
+      Top = 116
       Width = 695
-      Height = 537
+      Height = 501
       Align = alClient
       BevelOuter = bvNone
       Color = clWindow
@@ -524,7 +555,7 @@ object MainForm: TMainForm
         Left = 0
         Top = 26
         Width = 695
-        Height = 376
+        Height = 340
         Align = alClient
         Columns = <
           item
@@ -556,7 +587,7 @@ object MainForm: TMainForm
       end
       object LogDetailSplitter: TSplitter
         Left = 0
-        Top = 402
+        Top = 366
         Width = 695
         Height = 5
         Align = alBottom
@@ -564,7 +595,7 @@ object MainForm: TMainForm
       end
       object LogDetailPanel: TPanel
         Left = 0
-        Top = 407
+        Top = 371
         Width = 695
         Height = 130
         Align = alBottom
@@ -678,6 +709,10 @@ object MainForm: TMainForm
     end
     object SettingsMenuItem: TMenuItem
       Caption = '&Configuraci'#243'n'
+      object ToolPathsMenuItem: TMenuItem
+        Caption = '&Rutas de herramientas...'
+        OnClick = ToolPathsMenuItemClick
+      end
       object NotificationSettingsMenuItem: TMenuItem
         Caption = '&Notificaciones y alertas...'
         OnClick = NotificationSettingsMenuItemClick

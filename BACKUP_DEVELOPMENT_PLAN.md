@@ -16,7 +16,8 @@ must not appear in commands, logs, history or error messages.
 For each registered database, store:
 
 - Enabled state and descriptive name.
-- Firebird installation and utility locations.
+- Firebird installation and utility locations, auto-detected with optional
+  explicit overrides in the application settings.
 - Connection target and secret reference.
 - Backup destination.
 - Independent schedules for physical full backups, physical incrementals and
@@ -36,7 +37,7 @@ Initial default policy:
 
 At application startup, and when a profile is configured, diagnose:
 
-- Presence, executability and version of `gbak` and `nbackup`.
+- Presence, executability and version of `gbak`, `nbackup` and `isql`.
 - Presence and running state of a local Firebird Server installation.
 - Availability, write access and free space of the backup destination.
 - Validity of each profile's paths and configuration.
@@ -107,21 +108,17 @@ Verification succeeds only when all of these steps succeed:
    endpoint.
 3. A minimal connectivity query, such as `SELECT 1 FROM RDB$DATABASE`, works.
 4. Basic metadata can be read.
-5. Optional application-specific health queries pass when they are defined.
-
 Record the result and sanitized diagnostics. Remove only the uniquely created
 temporary restore location after recording the result.
 
 ## Phase 8: Future script interface
 
-Prepare the execution engine for a non-interactive entry point such as:
+Discarded by product decision for this project.
 
-`FirebirdBackups.exe --run-profile <profile-id>`
+## Phase 9: Manual test plan
 
-Do not expose this interface until its authorization model, credential handling,
-arguments and result codes are explicitly designed.
-
-## Phase 9: Test plan
+The project uses manual tests over disposable databases and temporary
+destinations; an automated suite is not part of this stage.
 
 Use disposable databases and temporary destinations to test:
 
@@ -138,5 +135,3 @@ Use disposable databases and temporary destinations to test:
 ## Decisions pending
 
 - Recovery policy for missed runs after the app has been closed.
-- Application-specific queries that establish a restored database's health.
-- Script contract and authorization model.

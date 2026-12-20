@@ -505,6 +505,7 @@ var
    Schedule          : TBackupSchedule;
    SourceSize        : Int64;
    Thread            : TThread;
+   ToolPaths         : TToolPathSettings;
 begin
    Result := False;
    if not FConfigurationDatabase.GetDatabaseById(AJob.DatabaseId,
@@ -528,7 +529,9 @@ begin
       Exit;
    end;
 
-   EnvironmentStatus := DetectFirebirdEnvironment;
+   ToolPaths := FConfigurationDatabase.GetToolPaths;
+   EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
+      ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
       LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
          bmNBackup, AJob.Level,
@@ -715,6 +718,7 @@ var
    Schedule          : TBackupSchedule;
    SourceSize        : Int64;
    Thread            : TThread;
+   ToolPaths         : TToolPathSettings;
 begin
    Result := False;
    Schedule := FConfigurationDatabase.GetBackupSchedule(AJob.DatabaseId);
@@ -730,7 +734,9 @@ begin
       Exit;
    end;
 
-   EnvironmentStatus := DetectFirebirdEnvironment;
+   ToolPaths := FConfigurationDatabase.GetToolPaths;
+   EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
+      ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
       LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
          bmGbak, 0, 'el servidor Firebird no est'#225' en ejecuci'#243'n.');

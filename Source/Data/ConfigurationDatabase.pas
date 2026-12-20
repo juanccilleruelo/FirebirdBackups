@@ -63,6 +63,12 @@ type
 
   TActivityLogEntries = array of TActivityLogEntry;
 
+  TToolPathSettings = record
+    GbakPath   : string;
+    NbackupPath: string;
+    IsqlPath   : string;
+  end;
+
   TBackupSchedule = record
     DatabaseId         : Integer;
     Active             : Boolean;
@@ -131,6 +137,7 @@ type
     function GetLatestSuccessfulBackupAt(ADatabaseId: Integer;
       out ADateTime: TDateTime): Boolean;
     function GetNotificationSettings: TNotificationSettings;
+    function GetToolPaths: TToolPathSettings;
     function GetLatestVerificationAt(ADatabaseId: Integer;
       out ADateTime: TDateTime): Boolean;
     function GetLatestActivityLogId: Integer;
@@ -142,6 +149,7 @@ type
     procedure SaveBackupSchedule(const ASchedule: TBackupSchedule);
     procedure SaveNotificationSettings(
       const ASettings: TNotificationSettings);
+    procedure SaveToolPaths(const ASettings: TToolPathSettings);
     procedure SetSchedulerLastCheckedAt(ADateTime: TDateTime);
     property DatabaseFileName: string read FDatabaseFileName;
   end;
@@ -292,6 +300,16 @@ const
       '   MAX_BACKUP_AGE_DAYS INTEGER NOT NULL DEFAULT 7         ' +
       '      CHECK (MAX_BACKUP_AGE_DAYS BETWEEN 1 AND 365),      ' +
       '   UPDATED_AT      TEXT NOT NULL                          ' +
+      ')';
+
+   CCreateToolPathsTable =
+      'CREATE TABLE IF NOT EXISTS TOOL_PATHS (                    ' +
+      '   SETTINGS_ID  INTEGER PRIMARY KEY                        ' +
+      '      CHECK (SETTINGS_ID = 1),                            ' +
+      '   GBAK_PATH    TEXT NOT NULL DEFAULT ' + #39#39 + ',     ' +
+      '   NBACKUP_PATH TEXT NOT NULL DEFAULT ' + #39#39 + ',     ' +
+      '   ISQL_PATH    TEXT NOT NULL DEFAULT ' + #39#39 + ',     ' +
+      '   UPDATED_AT   TEXT NOT NULL                             ' +
       ')';
 
    CBackfillBackupSchedules =
@@ -667,6 +685,7 @@ begin
    FConnection.ExecSQL(CCreateSchedulerStateTable);
    FConnection.ExecSQL(CCreateNotificationSettingsTable);
    EnsureNotificationSettingsColumns;
+   FConnection.ExecSQL(CCreateToolPathsTable);
    EnsureBackupRunsRetiredColumn;
    EnsureBackupRunsOriginColumns;
    EnsureBackupSchedulesLogicalColumns;
@@ -1191,6 +1210,61 @@ begin
       Query.ParamByName('prmMAX_BACKUP_AGE_DAYS').AsInteger :=
          ASettings.MaxBackupAgeDays;
       Query.ParamByName('prmUPDATED_AT'       ).AsString  :=
+         FormatDateTime(CLocalDateTimeFormat, Now);
+      Query.ExecSQL;
+   finally
+      Query.Free;
+   end;
+end;
+
+function TConfigurationDatabase.GetToolPaths: TToolPathSettings;
+var
+   Query : TFDQuery;
+begin
+   Result.GbakPath := '';
+   Result.NbackupPath := '';
+   Result.IsqlPath := '';
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT GBAK_PATH, NBACKUP_PATH, ISQL_PATH ' +
+         'FROM   TOOL_PATHS ' +
+         'WHERE  SETTINGS_ID = 1';
+      Query.Open;
+      if not Query.Eof then begin
+         Result.GbakPath := Query.FieldByName('GBAK_PATH').AsString;
+         Result.NbackupPath := Query.FieldByName('NBACKUP_PATH').AsString;
+         Result.IsqlPath := Query.FieldByName('ISQL_PATH').AsString;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
+procedure TConfigurationDatabase.SaveToolPaths(
+   const ASettings: TToolPathSettings);
+var
+   Query : TFDQuery;
+begin
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'INSERT INTO TOOL_PATHS (                                  ' +
+         '   SETTINGS_ID, GBAK_PATH, NBACKUP_PATH, ISQL_PATH, UPDATED_AT) ' +
+         'VALUES (                                                   ' +
+         '   1, :prmGBAK_PATH, :prmNBACKUP_PATH, :prmISQL_PATH,     ' +
+         '   :prmUPDATED_AT)                                        ' +
+         'ON CONFLICT(SETTINGS_ID) DO UPDATE SET                    ' +
+         '   GBAK_PATH = excluded.GBAK_PATH,                        ' +
+         '   NBACKUP_PATH = excluded.NBACKUP_PATH,                  ' +
+         '   ISQL_PATH = excluded.ISQL_PATH,                        ' +
+         '   UPDATED_AT = excluded.UPDATED_AT';
+      Query.ParamByName('prmGBAK_PATH'    ).AsString := ASettings.GbakPath;
+      Query.ParamByName('prmNBACKUP_PATH' ).AsString := ASettings.NbackupPath;
+      Query.ParamByName('prmISQL_PATH'    ).AsString := ASettings.IsqlPath;
+      Query.ParamByName('prmUPDATED_AT'   ).AsString :=
          FormatDateTime(CLocalDateTimeFormat, Now);
       Query.ExecSQL;
    finally

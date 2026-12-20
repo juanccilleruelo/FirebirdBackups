@@ -497,6 +497,7 @@ var
    EnvironmentStatus : TFirebirdEnvironmentStatus;
    ErrorMessage      : string;
    Plan              : TRestorePlan;
+   ToolPaths         : TToolPathSettings;
 begin
    Result := Default(TBackupRestoreResult);
    Result.DatabaseId := ADatabaseId;
@@ -514,7 +515,9 @@ begin
    end;
    Result.DatabaseName := DatabaseReference.DisplayName;
 
-   EnvironmentStatus := DetectFirebirdEnvironment;
+   ToolPaths := AConfigurationDatabase.GetToolPaths;
+   EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
+      ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if not ResolveRestorePlan(AConfigurationDatabase, DatabaseReference,
       ADatabaseId, ARunId, ARestoreDirectory, Now, Plan, ErrorMessage) then begin
       Result.ErrorMessage := ErrorMessage;
@@ -799,6 +802,7 @@ var
    TaskCount        : Integer;
    Tasks            : TArray<TVerificationTask>;
    Thread           : TThread;
+   ToolPaths        : TToolPathSettings;
 
    procedure AddTask(const ARun: TBackupRunInfo);
    var
@@ -879,7 +883,9 @@ begin
       Exit;
    end;
 
-   EnvironmentStatus := DetectFirebirdEnvironment;
+   ToolPaths := FConfigurationDatabase.GetToolPaths;
+   EnvironmentStatus := DetectFirebirdEnvironment(ToolPaths.GbakPath,
+      ToolPaths.NbackupPath, ToolPaths.IsqlPath);
    if EnvironmentStatus.ServerState <> fssRunning then begin
       LogWarning(ADatabaseReference,
          'el servidor Firebird no est'#225' en ejecuci'#243'n.');
