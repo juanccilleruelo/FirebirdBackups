@@ -231,6 +231,15 @@ La retención de copias lógicas es independiente: tras una nueva copia correcta
 se eliminan los archivos `.fbk` más antiguos que excedan el número configurado.
 Cada copia lógica es independiente; no hay cadenas que romper.
 
+Si se guarda una retención más restrictiva que la actual y existen más cadenas o
+copias que el nuevo límite, la aplicación muestra un aviso con la lista de
+archivos afectados. Se piden dos confirmaciones explícitas. Si se cancela
+cualquiera de ellas, no se guarda el cambio. Si se aceptan, se guarda la nueva
+retención y se aplica inmediatamente a las cadenas o copias que sobran.
+
+La retención no se condiciona a la verificación de restauración; sigue
+aplicándose cuando termina una copia completa o lógica correcta.
+
 Para evitar que el historial de copias crezca indefinidamente, se conservan como
 máximo las últimas `2 × retención` cadenas completas de cada base de datos,
 contando tanto las activas como las retiradas y sus incrementales. Las cadenas
@@ -418,9 +427,8 @@ La interfaz de usuario, la lógica de políticas, la persistencia, la ejecución
 ## Próximos pasos
 
 1. Integrar la agenda con el Programador de tareas de Windows o con un servicio.
-2. Añadir una vista previa y una limpieza manual de la retención.
-3. Permitir configurar desde la interfaz el intervalo de verificación.
-4. Hacer configurables los timeouts y el margen de espacio.
+2. Permitir configurar desde la interfaz el intervalo de verificación.
+3. Hacer configurables los timeouts y el margen de espacio.
 
 ## Referencias
 

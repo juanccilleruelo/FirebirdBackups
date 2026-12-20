@@ -576,7 +576,11 @@ end;
 
 function TScheduleForm.SaveSchedule: Boolean;
 var
+   CleanupNeeded  : Boolean;
+   CleanupResult  : TRetentionCleanupResult;
    Destination   : string;
+   MessageText   : string;
+   Preview       : TRetentionCleanupResult;
    Retention     : Integer;
    RetentionText : string;
    Schedule      : TBackupSchedule;
@@ -605,6 +609,46 @@ begin
    end;
 
    Schedule := FConfigurationDatabase.GetBackupSchedule(FDatabaseId);
+   CleanupNeeded := (Retention < Schedule.RetentionChains) and
+      (Destination <> '');
+   if CleanupNeeded then begin
+      if IsDatabaseBackupRunning(FDatabaseId) then begin
+         ShowError('No se puede cambiar la retenci'#243'n mientras hay una ' +
+            'operaci'#243'n en curso para esta base de datos.');
+         Exit;
+      end;
+      Preview := PerformRetentionCleanup(FConfigurationDatabase,
+         FDatabaseId, Destination, Retention, True);
+      if Preview.ErrorMessage <> '' then begin
+         ShowError('No se pudo preparar la limpieza de retenci'#243'n: ' +
+            Preview.ErrorMessage);
+         Exit;
+      end;
+      if Preview.ChainsSelected > 0 then begin
+         MessageText := BuildRetentionChangeWarning(Preview,
+            Schedule.RetentionChains, Retention, bmNBackup, Destination);
+         if MessageBox(Handle, PChar(MessageText), CFirebirdBackupsCaption,
+            MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) <> IDYES then begin
+            Exit;
+         end;
+         if MessageBox(Handle,
+            PChar(#191'Desea continuar y aplicar la nueva retenci'#243'n ahora?' +
+               sLineBreak + sLineBreak +
+               'Las copias indicadas se eliminar'#225'n definitivamente.'),
+            CFirebirdBackupsCaption,
+            MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) <> IDYES then begin
+            Exit;
+         end;
+         if IsDatabaseBackupRunning(FDatabaseId) then begin
+            ShowError('No se puede aplicar la retenci'#243'n mientras hay una ' +
+               'operaci'#243'n en curso para esta base de datos.');
+            Exit;
+         end;
+      end
+      else begin
+         CleanupNeeded := False;
+      end;
+   end;
    Schedule.Active := ActiveCheckBox.Checked;
    Schedule.IncrementalEnabled := IncrementalEnabledCheckBox.Checked;
    Schedule.DestinationPath := Destination;
@@ -619,6 +663,24 @@ begin
       on E: Exception do begin
          ShowError('No se pudo guardar la configuraci'#243'n: ' + E.Message);
          Exit;
+      end;
+   end;
+   if CleanupNeeded then begin
+      if IsDatabaseBackupRunning(FDatabaseId) then begin
+         ShowError('La configuraci'#243'n se guard'#243', pero no se ejecut'#243' la ' +
+            'limpieza porque hay una operaci'#243'n en curso.');
+      end
+      else begin
+         CleanupResult := PerformRetentionCleanup(FConfigurationDatabase,
+            FDatabaseId, Destination, Retention, False);
+         LogRetentionCleanup(FConfigurationDatabase, FDatabaseId,
+            FDatabaseName, CleanupResult);
+         PruneRetiredBackupHistory(FConfigurationDatabase, FDatabaseId,
+            Retention);
+         if CleanupResult.ErrorMessage <> '' then begin
+            ShowError('No se pudo completar la limpieza de retenci'#243'n: ' +
+               CleanupResult.ErrorMessage);
+         end;
       end;
    end;
    Result := True;

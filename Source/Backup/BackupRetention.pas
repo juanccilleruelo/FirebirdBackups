@@ -27,6 +27,9 @@ type
 function PerformRetentionCleanup(AConfigurationDatabase: TConfigurationDatabase;
    ADatabaseId: Integer; const ADestinationPath: string;
    ARetentionChains: Integer; ADryRun: Boolean): TRetentionCleanupResult;
+function BuildRetentionChangeWarning(const APreview: TRetentionCleanupResult;
+   AOldRetention, ANewRetention: Integer; AMethod: TBackupMethod;
+   const ADestination: string): string;
 function PerformLogicalRetentionCleanup(
    AConfigurationDatabase: TConfigurationDatabase; ADatabaseId: Integer;
    const ADestinationPath: string; ARetentionCopies: Integer;
@@ -50,6 +53,63 @@ implementation
 uses
    System.IOUtils,
    System.SysUtils;
+
+const
+   CMaxListedRetentionFiles = 15;
+
+function BuildRetentionChangeWarning(const APreview: TRetentionCleanupResult;
+   AOldRetention, ANewRetention: Integer; AMethod: TBackupMethod;
+   const ADestination: string): string;
+var
+   FileCount : Integer;
+   Index     : Integer;
+   Listed    : Integer;
+begin
+   if AMethod = bmGbak then begin
+      Result := 'La retenci'#243'n l'#243'gica se reducir'#225' de ' +
+         IntToStr(AOldRetention) + ' a ' + IntToStr(ANewRetention) +
+         ' copias.' + sLineBreak + sLineBreak +
+         'Copias l'#243'gicas que se eliminar'#225'n del destino ' + ADestination +
+         ': ' + IntToStr(APreview.ChainsSelected) + '.';
+   end
+   else begin
+      Result := 'La retenci'#243'n f'#237'sica se reducir'#225' de ' +
+         IntToStr(AOldRetention) + ' a ' + IntToStr(ANewRetention) +
+         ' cadenas.' + sLineBreak + sLineBreak +
+         'Cadenas que se eliminar'#225'n del destino ' + ADestination +
+         ': ' + IntToStr(APreview.ChainsSelected) + '.';
+   end;
+
+   FileCount := Length(APreview.AffectedFiles);
+   if FileCount > 0 then begin
+      Result := Result + sLineBreak + sLineBreak + 'Archivos afectados:';
+      Listed := FileCount;
+      if Listed > CMaxListedRetentionFiles then begin
+         Listed := CMaxListedRetentionFiles;
+      end;
+      for Index := 0 to Listed - 1 do begin
+         Result := Result + sLineBreak + '  ' + APreview.AffectedFiles[Index];
+      end;
+      if Listed < FileCount then begin
+         Result := Result + sLineBreak + '  ... y ' +
+            IntToStr(FileCount - Listed) + ' archivos m'#225's.';
+      end;
+   end
+   else begin
+      Result := Result + sLineBreak + sLineBreak +
+         'No hay archivos existentes que eliminar.';
+   end;
+
+   if APreview.FilesMissing > 0 then begin
+      Result := Result + sLineBreak + 'Adem'#225's, ' +
+         IntToStr(APreview.FilesMissing) +
+         ' archivo(s) de las copias ya no existen.';
+   end;
+   Result := Result + sLineBreak + sLineBreak +
+      'Los archivos se eliminar'#225'n definitivamente del disco.' +
+      sLineBreak + sLineBreak +
+      #191'Es consciente de que se perder'#225'n estas copias?';
+end;
 
 function NormalizeDirectory(const APath: string): string;
 var

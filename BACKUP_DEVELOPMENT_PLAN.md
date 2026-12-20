@@ -81,9 +81,10 @@ Retention is chain-aware:
   complete chains. With the default of two, delete the third and older chains.
 - Delete a retired chain's full backup, incrementals and non-secret manifest
   together.
-- Run cleanup only after a successful backup and, when configured, successful
-  verification.
-- Provide a dry-run preview before introducing automatic deletions.
+- Run cleanup only after a successful backup. Requiring a successful
+  verification before retention was evaluated and discarded for this stage.
+- When a retention change is more restrictive, show the affected chains or
+  copies and require explicit confirmation before applying cleanup.
 
 ## Phase 6: Manual execution and user feedback
 
