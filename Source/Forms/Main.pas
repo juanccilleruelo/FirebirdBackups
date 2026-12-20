@@ -40,6 +40,7 @@ type
     FLastNotifiedLogId: Integer;
     FNotificationService: TWindowsNotificationService;
     FServerRunning: Boolean;
+    FServiceControlled: Boolean;
     procedure AddBackupDeletionLog(ADatabaseId: Integer;
       const ADatabaseName, ASeverity, AMessage, ADetail: string;
       const ACategory: string = 'backup');
@@ -65,6 +66,7 @@ type
     procedure RefreshBackupNodes(AForce: Boolean = False);
     procedure RestoreBackupNode(ANode: TTreeNode);
     function ShowRetiredBackups: Boolean;
+    procedure StopLocalRuntime;
     procedure SyncBackupRunNodes(ADatabaseNode: TTreeNode);
     procedure UpdateBackupNode(ANode: TTreeNode; const ARun: TBackupRunInfo);
     procedure UpdateActivityLogDetail;
@@ -73,7 +75,8 @@ type
     procedure UpdateFirebirdServerStatus;
     procedure UpdateSelectedDatabaseStatus;
   public
-    procedure Configure(AConfigurationDatabase: TConfigurationDatabase);
+    procedure Configure(AConfigurationDatabase: TConfigurationDatabase;
+      AEnsureService: Boolean = False);
     destructor Destroy; override;
   published
     MainMenu: TMainMenu;
@@ -82,6 +85,7 @@ type
     ViewMenuItem: TMenuItem;
     SettingsMenuItem: TMenuItem;
     ToolPathsMenuItem: TMenuItem;
+    ServiceSettingsMenuItem: TMenuItem;
     NotificationSettingsMenuItem: TMenuItem;
     HelpMenuItem: TMenuItem;
     HelpAboutMenuItem: TMenuItem;
@@ -160,6 +164,7 @@ type
     procedure ProgressTimerTimer(Sender: TObject);
     procedure RestoreBackupMenuItemClick(Sender: TObject);
     procedure SchedulerTimerTimer(Sender: TObject);
+    procedure ServiceSettingsMenuItemClick(Sender: TObject);
     procedure ShowRetiredCheckBoxClick(Sender: TObject);
     procedure ToolPathsMenuItemClick(Sender: TObject);
     procedure ViewActivityLogMenuItemClick(Sender: TObject);
@@ -171,11 +176,13 @@ var
 implementation
 
 uses
+   BackupService,
    BackupRetention,
    BackupRuntime,
    LogicalSchedule,
    NotificationSettings,
    Schedule,
+   ServiceSettings,
    ToolPaths,
    FirebirdServerDetection,
    FirebirdCredentials,
@@ -374,15 +381,76 @@ begin
    DatabaseStatusBar.SimpleText := ADatabaseReference.DatabasePath;
 end;
 
-procedure TMainForm.Configure(AConfigurationDatabase: TConfigurationDatabase);
+procedure TMainForm.Configure(AConfigurationDatabase: TConfigurationDatabase;
+   AEnsureService: Boolean);
 var
-   Settings : TNotificationSettings;
+   ServiceError   : string;
+   ServiceSettings: TServiceSettings;
+   Settings       : TNotificationSettings;
 begin
    SchedulerTimer.Enabled := False;
    ActivityLogTimer.Enabled := False;
    ProgressTimer.Enabled := False;
 
    FConfigurationDatabase := AConfigurationDatabase;
+   StopLocalRuntime;
+   if FNotificationService <> nil then begin
+      FNotificationService.Free;
+      FNotificationService := nil;
+   end;
+
+   ServiceSettings := FConfigurationDatabase.GetServiceSettings;
+   SetServiceCredentialMirrorEnabled(ServiceSettings.Enabled);
+   if AEnsureService and ServiceSettings.Enabled then begin
+      if not EnsureBackupService(ServiceError) then begin
+         if ServiceError <> '' then begin
+            MessageBox(Handle, PChar(ServiceError + sLineBreak + sLineBreak +
+               'FirebirdBackups seguir'#225' funcionando en segundo plano ' +
+               'mientras la interfaz est'#225' abierta.'),
+               'FirebirdBackups', MB_OK or MB_ICONWARNING);
+         end;
+         ServiceSettings.Enabled := False;
+         FConfigurationDatabase.SaveServiceSettings(ServiceSettings);
+         SetServiceCredentialMirrorEnabled(False);
+      end;
+   end;
+   FServiceControlled := QueryBackupService.State = bssRunning;
+   if FServiceControlled then begin
+      SetServiceCredentialMirrorEnabled(True);
+   end;
+
+   if not FServiceControlled then begin
+      PruneAllRetiredBackupHistory(FConfigurationDatabase);
+   end;
+   EnsureLogicalStateImages;
+   IsqlFoundImage.Picture.Assign(GbakFoundImage.Picture);
+   IsqlNotFoundImage.Picture.Assign(GbakNotFoundImage.Picture);
+   LoadDatabaseNodes;
+   UpdateFirebirdServerStatus;
+   if not FServiceControlled then begin
+      FBackupScheduler := TBackupScheduler.Create(FConfigurationDatabase);
+      FBackupScheduler.Initialize;
+      FBackupVerification :=
+         TBackupVerificationScheduler.Create(FConfigurationDatabase);
+   end;
+   Settings := FConfigurationDatabase.GetNotificationSettings;
+   FNotificationService :=
+      TWindowsNotificationService.Create(Application.Icon);
+   FNotificationService.UpdateSettings(Settings);
+   FLastNotifiedLogId := FConfigurationDatabase.GetLatestActivityLogId;
+   if not FServiceControlled then begin
+      FBackupAgeMonitor := TBackupAgeMonitor.Create(FConfigurationDatabase);
+      FBackupAgeMonitor.UpdateSettings(Settings);
+      FBackupAgeMonitor.Check(Now);
+   end;
+   SchedulerTimer.Enabled := True;
+   ActivityLogTimer.Enabled := True;
+   ProgressTimer.Enabled := True;
+   UpdateBackupProgress;
+end;
+
+procedure TMainForm.StopLocalRuntime;
+begin
    if FBackupVerification <> nil then begin
       FBackupVerification.Free;
       FBackupVerification := nil;
@@ -391,36 +459,10 @@ begin
       FBackupScheduler.Free;
       FBackupScheduler := nil;
    end;
-   if FNotificationService <> nil then begin
-      FNotificationService.Free;
-      FNotificationService := nil;
-   end;
    if FBackupAgeMonitor <> nil then begin
       FBackupAgeMonitor.Free;
       FBackupAgeMonitor := nil;
    end;
-   PruneAllRetiredBackupHistory(FConfigurationDatabase);
-   EnsureLogicalStateImages;
-   IsqlFoundImage.Picture.Assign(GbakFoundImage.Picture);
-   IsqlNotFoundImage.Picture.Assign(GbakNotFoundImage.Picture);
-   LoadDatabaseNodes;
-   UpdateFirebirdServerStatus;
-   FBackupScheduler := TBackupScheduler.Create(FConfigurationDatabase);
-   FBackupScheduler.Initialize;
-   FBackupVerification :=
-      TBackupVerificationScheduler.Create(FConfigurationDatabase);
-   Settings := FConfigurationDatabase.GetNotificationSettings;
-   FNotificationService :=
-      TWindowsNotificationService.Create(Application.Icon);
-   FNotificationService.UpdateSettings(Settings);
-   FLastNotifiedLogId := FConfigurationDatabase.GetLatestActivityLogId;
-   FBackupAgeMonitor := TBackupAgeMonitor.Create(FConfigurationDatabase);
-   FBackupAgeMonitor.UpdateSettings(Settings);
-   FBackupAgeMonitor.Check(Now);
-   SchedulerTimer.Enabled := True;
-   ActivityLogTimer.Enabled := True;
-   ProgressTimer.Enabled := True;
-   UpdateBackupProgress;
 end;
 
 destructor TMainForm.Destroy;
@@ -616,7 +658,7 @@ end;
 
 function TMainForm.CanDeleteBackup(ADatabaseId: Integer): Boolean;
 begin
-   Result := not IsDatabaseBackupRunning(ADatabaseId);
+   Result := not IsDatabaseOperationActive(ADatabaseId);
    if not Result then begin
       MessageBox(Handle,
          PChar('No se puede eliminar una copia mientras hay una operaci'#243'n en curso ' +
@@ -627,7 +669,7 @@ end;
 
 function TMainForm.CanDeleteDatabase(ADatabaseId: Integer): Boolean;
 begin
-   Result := not IsDatabaseBackupRunning(ADatabaseId);
+   Result := not IsDatabaseOperationActive(ADatabaseId);
    if not Result then begin
       MessageBox(Handle,
          PChar('No se puede eliminar la base de datos mientras hay una operaci'#243'n ' +
@@ -679,7 +721,7 @@ begin
          'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
       Result := False;
    end
-   else if IsDatabaseBackupRunning(ADatabaseId) then begin
+   else if IsDatabaseOperationActive(ADatabaseId) then begin
       MessageBox(Handle,
          PChar('No se puede generar una base de datos mientras hay una operaci'#243'n ' +
             'en curso para esta base de datos.'),
@@ -1293,6 +1335,77 @@ begin
       end;
    finally
       SettingsForm.Free;
+   end;
+end;
+
+procedure TMainForm.ServiceSettingsMenuItemClick(Sender: TObject);
+var
+   NewSettings    : TServiceSettings;
+   OldSettings    : TServiceSettings;
+   Reconfigured   : Boolean;
+   ServiceError   : string;
+   ServiceForm    : TServiceSettingsForm;
+   Success        : Boolean;
+   TimerWasEnabled: Boolean;
+begin
+   if FConfigurationDatabase = nil then begin
+      Exit;
+   end;
+   if IsAnyBackupRunning or
+      ((FBackupScheduler <> nil) and FBackupScheduler.IsRunning) or
+      ((FBackupVerification <> nil) and FBackupVerification.IsRunning) then begin
+      MessageBox(Handle,
+         'No se puede cambiar el modo de servicio mientras hay una copia ' +
+         'o una verificaci'#243'n en curso.',
+         'FirebirdBackups', MB_OK or MB_ICONINFORMATION);
+      Exit;
+   end;
+
+   OldSettings := FConfigurationDatabase.GetServiceSettings;
+   TimerWasEnabled := SchedulerTimer.Enabled;
+   SchedulerTimer.Enabled := False;
+   Reconfigured := False;
+   try
+      ServiceForm := TServiceSettingsForm.Create(Self);
+      try
+         ServiceForm.Initialize(FConfigurationDatabase);
+         if ServiceForm.ShowModal <> mrOk then begin
+            Exit;
+         end;
+      finally
+         ServiceForm.Free;
+      end;
+
+      NewSettings := FConfigurationDatabase.GetServiceSettings;
+      Success := True;
+      if NewSettings.Enabled then begin
+         StopLocalRuntime;
+         if not EnsureBackupService(ServiceError) then begin
+            Success := False;
+            if ServiceError <> '' then begin
+               MessageBox(Handle, PChar(ServiceError), 'FirebirdBackups',
+                  MB_OK or MB_ICONERROR);
+            end;
+         end;
+      end
+      else begin
+         if not RemoveBackupService(ServiceError) then begin
+            Success := False;
+            if ServiceError <> '' then begin
+               MessageBox(Handle, PChar(ServiceError), 'FirebirdBackups',
+                  MB_OK or MB_ICONERROR);
+            end;
+         end;
+      end;
+      if not Success then begin
+         FConfigurationDatabase.SaveServiceSettings(OldSettings);
+      end;
+      Configure(FConfigurationDatabase, False);
+      Reconfigured := True;
+   finally
+      if not Reconfigured then begin
+         SchedulerTimer.Enabled := TimerWasEnabled;
+      end;
    end;
 end;
 

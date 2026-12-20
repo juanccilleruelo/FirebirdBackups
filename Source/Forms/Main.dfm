@@ -713,6 +713,10 @@ object MainForm: TMainForm
         Caption = '&Rutas de herramientas...'
         OnClick = ToolPathsMenuItemClick
       end
+      object ServiceSettingsMenuItem: TMenuItem
+        Caption = '&Servicio de Windows...'
+        OnClick = ServiceSettingsMenuItemClick
+      end
       object NotificationSettingsMenuItem: TMenuItem
         Caption = '&Notificaciones y alertas...'
         OnClick = NotificationSettingsMenuItemClick

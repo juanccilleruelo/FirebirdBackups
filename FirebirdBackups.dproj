@@ -88,6 +88,8 @@
         <DCCReference Include="Source\Firebird\FirebirdServerDetection.pas"/>
         <DCCReference Include="Source\Firebird\FirebirdCredentials.pas"/>
         <DCCReference Include="Source\Backup\ExternalTool.pas"/>
+        <DCCReference Include="Source\Backup\AsyncCallbacks.pas"/>
+        <DCCReference Include="Source\Backup\BackupService.pas"/>
         <DCCReference Include="Source\Backup\GbakExecutor.pas"/>
         <DCCReference Include="Source\Backup\NBackupExecutor.pas"/>
         <DCCReference Include="Source\Backup\BackupRuntime.pas"/>
@@ -117,6 +119,9 @@
         </DCCReference>
         <DCCReference Include="Source\Forms\ToolPaths.pas">
             <Form>ToolPathsForm</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\ServiceSettings.pas">
+            <Form>ServiceSettingsForm</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\Main.pas">
             <Form>MainForm</Form>

@@ -69,6 +69,10 @@ type
     IsqlPath   : string;
   end;
 
+  TServiceSettings = record
+    Enabled: Boolean;
+  end;
+
   TBackupSchedule = record
     DatabaseId         : Integer;
     Active             : Boolean;
@@ -138,6 +142,7 @@ type
       out ADateTime: TDateTime): Boolean;
     function GetNotificationSettings: TNotificationSettings;
     function GetToolPaths: TToolPathSettings;
+    function GetServiceSettings: TServiceSettings;
     function GetLatestVerificationAt(ADatabaseId: Integer;
       out ADateTime: TDateTime): Boolean;
     function GetLatestActivityLogId: Integer;
@@ -150,6 +155,7 @@ type
     procedure SaveNotificationSettings(
       const ASettings: TNotificationSettings);
     procedure SaveToolPaths(const ASettings: TToolPathSettings);
+    procedure SaveServiceSettings(const ASettings: TServiceSettings);
     procedure SetSchedulerLastCheckedAt(ADateTime: TDateTime);
     property DatabaseFileName: string read FDatabaseFileName;
   end;
@@ -310,6 +316,15 @@ const
       '   NBACKUP_PATH TEXT NOT NULL DEFAULT ' + #39#39 + ',     ' +
       '   ISQL_PATH    TEXT NOT NULL DEFAULT ' + #39#39 + ',     ' +
       '   UPDATED_AT   TEXT NOT NULL                             ' +
+      ')';
+
+   CCreateServiceSettingsTable =
+      'CREATE TABLE IF NOT EXISTS SERVICE_SETTINGS (             ' +
+      '   SETTINGS_ID INTEGER PRIMARY KEY                        ' +
+      '      CHECK (SETTINGS_ID = 1),                            ' +
+      '   ENABLED     INTEGER NOT NULL DEFAULT 1                 ' +
+      '      CHECK (ENABLED IN (0, 1)),                          ' +
+      '   UPDATED_AT  TEXT NOT NULL                              ' +
       ')';
 
    CBackfillBackupSchedules =
@@ -686,6 +701,7 @@ begin
    FConnection.ExecSQL(CCreateNotificationSettingsTable);
    EnsureNotificationSettingsColumns;
    FConnection.ExecSQL(CCreateToolPathsTable);
+   FConnection.ExecSQL(CCreateServiceSettingsTable);
    EnsureBackupRunsRetiredColumn;
    EnsureBackupRunsOriginColumns;
    EnsureBackupSchedulesLogicalColumns;
@@ -1272,6 +1288,50 @@ begin
    end;
 end;
 
+function TConfigurationDatabase.GetServiceSettings: TServiceSettings;
+var
+   Query : TFDQuery;
+begin
+   Result.Enabled := True;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT ENABLED ' +
+         'FROM   SERVICE_SETTINGS ' +
+         'WHERE  SETTINGS_ID = 1';
+      Query.Open;
+      if not Query.Eof then begin
+         Result.Enabled := Query.FieldByName('ENABLED').AsInteger <> 0;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
+procedure TConfigurationDatabase.SaveServiceSettings(
+   const ASettings: TServiceSettings);
+var
+   Query : TFDQuery;
+begin
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'INSERT INTO SERVICE_SETTINGS (SETTINGS_ID, ENABLED, UPDATED_AT) ' +
+         'VALUES (1, :prmENABLED, :prmUPDATED_AT) ' +
+         'ON CONFLICT(SETTINGS_ID) DO UPDATE SET ' +
+         '   ENABLED = excluded.ENABLED, ' +
+         '   UPDATED_AT = excluded.UPDATED_AT';
+      Query.ParamByName('prmENABLED').AsInteger := Ord(ASettings.Enabled);
+      Query.ParamByName('prmUPDATED_AT').AsString :=
+         FormatDateTime(CLocalDateTimeFormat, Now);
+      Query.ExecSQL;
+   finally
+      Query.Free;
+   end;
+end;
+
 function TConfigurationDatabase.GetLatestVerificationAt(ADatabaseId: Integer;
    out ADateTime: TDateTime): Boolean;
 var
@@ -1441,6 +1501,8 @@ begin
    FConnection.Params.Values['Database'] := FDatabaseFileName;
    FConnection.Connected := True;
    FConnection.ExecSQL('PRAGMA foreign_keys = ON');
+   FConnection.ExecSQL('PRAGMA busy_timeout = 5000');
+   FConnection.ExecSQL('PRAGMA journal_mode = WAL');
    CreateSchema;
 end;
 

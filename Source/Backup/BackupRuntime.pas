@@ -3,7 +3,8 @@ unit BackupRuntime;
 interface
 
 uses
-   ConfigurationDatabase;
+   ConfigurationDatabase,
+   Winapi.Windows;
 
 type
   TBackupOperationKind = (bokBackup, bokRestore, bokVerificationRestore);
@@ -22,7 +23,11 @@ function GetAnyBackupProgress(out AProgress: TBackupProgressInfo): Boolean;
 function GetBackupProgress(ADatabaseId: Integer;
    out AProgress: TBackupProgressInfo): Boolean;
 function IsAnyBackupRunning: Boolean;
+function IsDatabaseOperationActive(ADatabaseId: Integer): Boolean;
 function IsDatabaseBackupRunning(ADatabaseId: Integer): Boolean;
+procedure ReleaseDatabaseLock(ALockHandle: THandle);
+function TryAcquireDatabaseLock(ADatabaseId: Integer;
+   out ALockHandle: THandle): Boolean;
 function TryBeginBackup(ADatabaseId: Integer; AMethod: TBackupMethod;
    ALevel: Integer;
    const ADatabaseName, ADatabasePath: string): Boolean;
@@ -41,6 +46,7 @@ uses
 
 type
    TBackupOperation = record
+      LockHandle   : THandle;
       DatabaseName : string;
       Method       : TBackupMethod;
       Kind         : TBackupOperationKind;
@@ -59,6 +65,7 @@ const
    CRestoreBytesPerSecond = 10 * 1024 * 1024;
    CMinimumRestoreSeconds = 3.0;
    CDefaultRestoreSeconds = 15.0;
+   CDeleteAccess = $00010000;
 
 var
    FBackupOperations : TDictionary<Integer, TBackupOperation>;
@@ -138,6 +145,52 @@ begin
    end;
 end;
 
+function OperationLockFileName(ADatabaseId: Integer): string;
+begin
+   Result := TPath.Combine(ExtractFilePath(ParamStr(0)),
+      'FirebirdBackups.operation.' + IntToStr(ADatabaseId) + '.lock');
+end;
+
+function TryAcquireOperationLock(ADatabaseId: Integer;
+   out AHandle: THandle): Boolean;
+var
+   FileName : string;
+begin
+   Result := False;
+   AHandle := 0;
+   FileName := OperationLockFileName(ADatabaseId);
+   AHandle := CreateFile(PChar(FileName),
+      GENERIC_READ or GENERIC_WRITE or CDeleteAccess, 0, nil, OPEN_ALWAYS,
+      FILE_ATTRIBUTE_HIDDEN or FILE_FLAG_DELETE_ON_CLOSE, 0);
+   if AHandle = INVALID_HANDLE_VALUE then begin
+      AHandle := 0;
+      Exit;
+   end;
+   Result := True;
+end;
+
+function TryAcquireDatabaseLock(ADatabaseId: Integer;
+   out ALockHandle: THandle): Boolean;
+begin
+   Result := TryAcquireOperationLock(ADatabaseId, ALockHandle);
+end;
+
+procedure ReleaseDatabaseLock(ALockHandle: THandle);
+begin
+   if ALockHandle <> 0 then begin
+      CloseHandle(ALockHandle);
+   end;
+end;
+
+function IsDatabaseOperationActive(ADatabaseId: Integer): Boolean;
+begin
+   if IsDatabaseBackupRunning(ADatabaseId) then begin
+      Result := True;
+      Exit;
+   end;
+   Result := TFile.Exists(OperationLockFileName(ADatabaseId));
+end;
+
 function TryBeginBackup(ADatabaseId: Integer; AMethod: TBackupMethod;
    ALevel: Integer;
    const ADatabaseName, ADatabasePath: string): Boolean;
@@ -154,6 +207,10 @@ begin
    FLock.Enter;
    try
       if FBackupOperations.ContainsKey(ADatabaseId) then begin
+         Result := False;
+         Exit;
+      end;
+      if not TryAcquireOperationLock(ADatabaseId, Operation.LockHandle) then begin
          Result := False;
          Exit;
       end;
@@ -183,6 +240,10 @@ begin
          Result := False;
          Exit;
       end;
+      if not TryAcquireOperationLock(ADatabaseId, Operation.LockHandle) then begin
+         Result := False;
+         Exit;
+      end;
       FBackupOperations.Add(ADatabaseId, Operation);
       Result := True;
    finally
@@ -191,14 +252,21 @@ begin
 end;
 
 procedure EndBackup(ADatabaseId: Integer);
+var
+   LockHandle : THandle;
 begin
+   LockHandle := 0;
    FLock.Enter;
    try
       if FBackupOperations.ContainsKey(ADatabaseId) then begin
+         LockHandle := FBackupOperations[ADatabaseId].LockHandle;
          FBackupOperations.Remove(ADatabaseId);
       end;
    finally
       FLock.Leave;
+   end;
+   if LockHandle <> 0 then begin
+      CloseHandle(LockHandle);
    end;
 end;
 

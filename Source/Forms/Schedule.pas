@@ -582,6 +582,7 @@ var
    CleanupNeeded  : Boolean;
    CleanupResult  : TRetentionCleanupResult;
    Destination   : string;
+   LockHandle    : THandle;
    MessageText   : string;
    Preview       : TRetentionCleanupResult;
    Retention     : Integer;
@@ -615,7 +616,7 @@ begin
    CleanupNeeded := (Retention < Schedule.RetentionChains) and
       (Destination <> '');
    if CleanupNeeded then begin
-      if IsDatabaseBackupRunning(FDatabaseId) then begin
+      if IsDatabaseOperationActive(FDatabaseId) then begin
          ShowError('No se puede cambiar la retenci'#243'n mientras hay una ' +
             'operaci'#243'n en curso para esta base de datos.');
          Exit;
@@ -642,7 +643,7 @@ begin
             MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) <> IDYES then begin
             Exit;
          end;
-         if IsDatabaseBackupRunning(FDatabaseId) then begin
+         if IsDatabaseOperationActive(FDatabaseId) then begin
             ShowError('No se puede aplicar la retenci'#243'n mientras hay una ' +
                'operaci'#243'n en curso para esta base de datos.');
             Exit;
@@ -660,20 +661,24 @@ begin
    Schedule.IncrementalTime := FormatDateTime('hh:nn', IncrementalTimePicker.Time);
    Schedule.RetentionChains := Retention;
 
-   try
-      FConfigurationDatabase.SaveBackupSchedule(Schedule);
-   except
-      on E: Exception do begin
-         ShowError('No se pudo guardar la configuraci'#243'n: ' + E.Message);
+   LockHandle := 0;
+   if CleanupNeeded then begin
+      if not TryAcquireDatabaseLock(FDatabaseId, LockHandle) then begin
+         ShowError('No se puede aplicar la retenci'#243'n mientras hay una ' +
+            'operaci'#243'n en curso para esta base de datos.');
          Exit;
       end;
    end;
-   if CleanupNeeded then begin
-      if IsDatabaseBackupRunning(FDatabaseId) then begin
-         ShowError('La configuraci'#243'n se guard'#243', pero no se ejecut'#243' la ' +
-            'limpieza porque hay una operaci'#243'n en curso.');
-      end
-      else begin
+   try
+      try
+         FConfigurationDatabase.SaveBackupSchedule(Schedule);
+      except
+         on E: Exception do begin
+            ShowError('No se pudo guardar la configuraci'#243'n: ' + E.Message);
+            Exit;
+         end;
+      end;
+      if CleanupNeeded then begin
          CleanupResult := PerformRetentionCleanup(FConfigurationDatabase,
             FDatabaseId, Destination, Retention, False);
          LogRetentionCleanup(FConfigurationDatabase, FDatabaseId,
@@ -685,8 +690,12 @@ begin
                CleanupResult.ErrorMessage);
          end;
       end;
+      Result := True;
+   finally
+      if LockHandle <> 0 then begin
+         ReleaseDatabaseLock(LockHandle);
+      end;
    end;
-   Result := True;
 end;
 
 procedure TScheduleForm.ScheduleFormCloseQuery(Sender: TObject;

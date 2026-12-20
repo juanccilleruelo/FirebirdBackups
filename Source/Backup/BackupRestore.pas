@@ -3,8 +3,10 @@ unit BackupRestore;
 interface
 
 uses
+  AsyncCallbacks,
   ConfigurationDatabase,
-  FirebirdCredentials;
+  FirebirdCredentials,
+  System.Classes;
 
 type
   TBackupRestoreResult = record
@@ -29,17 +31,23 @@ type
 
   TBackupVerificationScheduler = class
   private
+    FCallbackQueue          : TAsyncCallbackQueue;
     FConfigurationDatabase : TConfigurationDatabase;
     FRunning              : Boolean;
+    FUseMainThreadCallbacks: Boolean;
     function IsDue(ADatabaseId: Integer; ANow: TDateTime): Boolean;
     procedure LogWarning(const ADatabaseReference: TDatabaseReference;
       const AMessage: string);
+    procedure QueueCallback(const ACallback: TThreadProcedure);
     procedure StartVerification(
       const ADatabaseReference: TDatabaseReference);
   public
-    constructor Create(AConfigurationDatabase: TConfigurationDatabase);
+    constructor Create(AConfigurationDatabase: TConfigurationDatabase;
+      AUseMainThreadCallbacks: Boolean = True);
+    destructor Destroy; override;
     function IsRunning: Boolean;
     procedure Check(ANow: TDateTime);
+    procedure ProcessCallbacks;
   end;
 
 function RestoreBackupRun(AConfigurationDatabase: TConfigurationDatabase;
@@ -56,7 +64,6 @@ uses
    FirebirdServerDetection,
    GbakExecutor,
    NBackupExecutor,
-   System.Classes,
    System.IOUtils,
    System.StrUtils,
    System.SysUtils;
@@ -729,10 +736,37 @@ begin
 end;
 
 constructor TBackupVerificationScheduler.Create(
-   AConfigurationDatabase: TConfigurationDatabase);
+   AConfigurationDatabase: TConfigurationDatabase;
+   AUseMainThreadCallbacks: Boolean);
 begin
    inherited Create;
    FConfigurationDatabase := AConfigurationDatabase;
+   FUseMainThreadCallbacks := AUseMainThreadCallbacks;
+   FCallbackQueue := TAsyncCallbackQueue.Create;
+end;
+
+destructor TBackupVerificationScheduler.Destroy;
+begin
+   FCallbackQueue.Free;
+   inherited Destroy;
+end;
+
+procedure TBackupVerificationScheduler.QueueCallback(
+   const ACallback: TThreadProcedure);
+begin
+   if FUseMainThreadCallbacks then begin
+      TThread.Queue(nil, ACallback);
+   end
+   else begin
+      FCallbackQueue.Enqueue(ACallback);
+   end;
+end;
+
+procedure TBackupVerificationScheduler.ProcessCallbacks;
+begin
+   if not FUseMainThreadCallbacks then begin
+      FCallbackQueue.Process;
+   end;
 end;
 
 function TBackupVerificationScheduler.IsDue(ADatabaseId: Integer;
@@ -998,7 +1032,7 @@ begin
                         Outcomes[K].Work, Outcomes[K].TempDirectory);
                   end;
                end;
-            TThread.Queue(nil, Callback);
+            QueueCallback(Callback);
          end);
       Thread.Start;
    except

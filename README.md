@@ -131,12 +131,51 @@ solo queda constancia en el historial, marcadas como retiradas. Si se elimina
 una copia completa física se eliminan también todas sus copias incrementales.
 La operación queda registrada en la actividad.
 
-El planificador interno se ejecuta mientras FirebirdBackups está abierto. No se
-integra todavía con el Programador de tareas de Windows ni con un servicio.
-Si la aplicación estaba cerrada cuando llegó una hora programada, la ejecución
-se registra como perdida y no se recupera automáticamente. Si la copia completa
-y la incremental coinciden en la misma franja horaria, se ejecuta la completa y
-se omite la incremental de esa franja.
+El planificador puede ejecutarse de dos formas:
+
+- **Como servicio de Windows** (modo activado por defecto). La agenda y la
+  verificación siguen funcionando aunque se cierre la interfaz. Si el servicio
+  no está instalado, al iniciar la aplicación se solicita elevación de permisos
+  para instalarlo e iniciarlo. Si se cancela la elevación o falla la instalación,
+  la casilla queda desactivada y FirebirdBackups continúa en modo aplicación.
+- **Como aplicación**. La agenda funciona mientras la interfaz está abierta. Al
+  cerrarla se detiene la programación local.
+
+El servicio se llama `FirebirdBackupsService`, se inicia automáticamente y se
+ejecuta con la cuenta `LocalSystem`. Por eso los destinos de red deben ser
+accesibles para la cuenta del equipo; las unidades de red asignadas por el
+usuario no están disponibles. La autenticación de Firebird por Windows usa la
+identidad del servicio, no la del usuario interactivo. Las credenciales de
+Firebird se copian a un almacén auxiliar cifrado con DPAPI de máquina y con
+permisos restringidos,
+situado junto al ejecutable, para que el servicio pueda usarlas. Esa copia se
+actualiza al activar el servicio y al guardar o borrar credenciales.
+
+Si ya hay un servicio en ejecución, la interfaz lo detecta y no crea otro
+planificador local. Solo se permite una instancia de la interfaz por sesión de
+Windows; volver a abrirla trae al frente la existente. Las notificaciones
+emergentes se muestran únicamente mientras la interfaz está abierta; el servicio
+deja constancia de su actividad en el registro.
+
+Las operaciones manuales de la interfaz y las programadas por el servicio
+comparten un bloqueo por base de datos para impedir copias o restauraciones
+simultáneas sobre la misma base. Los cambios de retención que borran copias y
+las eliminaciones se rechazan mientras exista una operación activa.
+
+El modo servicio se controla desde **Configuración > Servicio de Windows...**.
+El cambio requiere permisos de administrador. Al desactivarlo se detiene y
+desinstala el servicio.
+
+El servicio deja de aceptar trabajos nuevos cuando se pide su detención, pero no
+interrumpe una copia o verificación en curso. La desinstalación espera hasta dos
+minutos a que termine; si la operación continúa, se informa del error. Si se
+actualiza el ejecutable con el servicio en ejecución, hay que reiniciar el
+servicio para cargar la versión nueva.
+
+Si ni el servicio ni la aplicación estaban en ejecución cuando llegó una hora
+programada, la ejecución se registra como perdida y no se recupera
+automáticamente. Si la copia completa y la incremental coinciden en la misma
+franja horaria, se ejecuta la completa y se omite la incremental de esa franja.
 
 Los botones **Ejecutar ahora** realizan la copia inmediatamente, aunque la
 agenda correspondiente esté desactivada. La incremental exige una copia
@@ -268,9 +307,9 @@ lógicas configurado.
 ## Verificación automática de restauración
 
 Cada base de datos registrada se verifica automáticamente cada **7 días**
-mientras FirebirdBackups esté abierto. La primera vez que no hay una
-verificación previa en el registro de actividad se intenta en el siguiente ciclo
-del temporizador de la aplicación (unos 30 segundos después de abrirla).
+mientras el servicio de Windows o la aplicación estén en ejecución. La primera
+vez que no hay una verificación previa en el registro de actividad se intenta
+en el siguiente ciclo del planificador (unos 30 segundos después de iniciarlo).
 
 La comprobación busca la última ejecución física correcta activa y la última
 copia lógica correcta activa. Si existen, restaura cada una por separado en su
@@ -400,7 +439,7 @@ La alerta se registra aunque las notificaciones de Windows estén desactivadas;
 para que además aparezca en Windows deben estar activados el resultado
 **Atención** y la tarea **Agenda**. Se avisa una vez por estado y el aviso se
 reinicia cuando se consigue una nueva copia correcta. La comprobación solo se
-ejecuta mientras FirebirdBackups está abierto.
+ejecuta mientras el servicio de Windows o la aplicación están en ejecución.
 
 ## Progreso de copias y restauraciones
 
@@ -438,11 +477,6 @@ gbak/nbackup                         |
 ```
 
 La interfaz de usuario, la lógica de políticas, la persistencia, la ejecución de procesos, la programación y las notificaciones permanecerán separadas para que la lógica crítica pueda probarse sin depender de la UI.
-
-## Próximos pasos
-
-1. Integrar la agenda con el Programador de tareas de Windows o con un servicio,
-   y definir la política de recuperación de ejecuciones perdidas.
 
 ## Referencias
 

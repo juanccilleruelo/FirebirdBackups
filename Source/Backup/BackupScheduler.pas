@@ -3,7 +3,9 @@ unit BackupScheduler;
 interface
 
 uses
+   AsyncCallbacks,
    ConfigurationDatabase,
+   System.Classes,
    System.Generics.Collections;
 
 type
@@ -17,10 +19,13 @@ type
   TBackupScheduler = class
   private
     FConfigurationDatabase: TConfigurationDatabase;
+    FCallbackQueue: TAsyncCallbackQueue;
     FInitialized          : Boolean;
     FLastCheckedAt        : TDateTime;
     FPendingJobs          : TList<TBackupSchedulerJob>;
     FRunning              : Boolean;
+    FStopping             : Boolean;
+    FUseMainThreadCallbacks: Boolean;
     procedure AddPendingJob(ADatabaseId: Integer; AMethod: TBackupMethod;
       ALevel: Integer;
       AScheduledAt: TDateTime);
@@ -35,14 +40,18 @@ type
     function TryStartJob(const AJob: TBackupSchedulerJob): Boolean;
     function TryStartLogicalJob(const AJob: TBackupSchedulerJob;
       const ADatabaseReference: TDatabaseReference): Boolean;
+    procedure QueueCallback(const ACallback: TThreadProcedure);
   public
     procedure Check(ANow: TDateTime);
-    constructor Create(AConfigurationDatabase: TConfigurationDatabase);
+    constructor Create(AConfigurationDatabase: TConfigurationDatabase;
+      AUseMainThreadCallbacks: Boolean = True);
     destructor Destroy; override;
     function HasPendingJobs: Boolean;
     procedure Initialize;
     function IsRunning: Boolean;
+    procedure ProcessCallbacks;
     procedure StartPending;
+    procedure Stop;
   end;
 
 implementation
@@ -55,7 +64,6 @@ uses
    FirebirdServerDetection,
    GbakExecutor,
    NBackupExecutor,
-   System.Classes,
    System.DateUtils,
    System.IOUtils,
    System.SysUtils;
@@ -248,17 +256,40 @@ begin
 end;
 
 constructor TBackupScheduler.Create(
-   AConfigurationDatabase: TConfigurationDatabase);
+   AConfigurationDatabase: TConfigurationDatabase;
+   AUseMainThreadCallbacks: Boolean);
 begin
    inherited Create;
    FConfigurationDatabase := AConfigurationDatabase;
+   FUseMainThreadCallbacks := AUseMainThreadCallbacks;
+   FStopping := False;
    FPendingJobs := TList<TBackupSchedulerJob>.Create;
+   FCallbackQueue := TAsyncCallbackQueue.Create;
 end;
 
 destructor TBackupScheduler.Destroy;
 begin
+   FCallbackQueue.Free;
    FPendingJobs.Free;
    inherited Destroy;
+end;
+
+procedure TBackupScheduler.QueueCallback(
+   const ACallback: TThreadProcedure);
+begin
+   if FUseMainThreadCallbacks then begin
+      TThread.Queue(nil, ACallback);
+   end
+   else begin
+      FCallbackQueue.Enqueue(ACallback);
+   end;
+end;
+
+procedure TBackupScheduler.ProcessCallbacks;
+begin
+   if not FUseMainThreadCallbacks then begin
+      FCallbackQueue.Process;
+   end;
 end;
 
 procedure TBackupScheduler.AddPendingJob(ADatabaseId: Integer;
@@ -605,6 +636,9 @@ begin
 
    if not TryBeginBackup(AJob.DatabaseId, bmNBackup, AJob.Level,
       DatabaseReference.DisplayName, DatabaseReference.DatabasePath) then begin
+      LogScheduledSkip(AJob.DatabaseId, DatabaseReference.DisplayName,
+         bmNBackup, AJob.Level,
+         'la base de datos ya tiene otra operaci'#243'n en curso.');
       Exit;
    end;
    FRunning := True;
@@ -688,7 +722,7 @@ begin
 
                   StartPending;
                end;
-            TThread.Queue(nil, Callback);
+               QueueCallback(Callback);
          end);
       Thread.Start;
       Result := True;
@@ -794,6 +828,8 @@ begin
 
    if not TryBeginBackup(AJob.DatabaseId, bmGbak, 0,
       ADatabaseReference.DisplayName, ADatabaseReference.DatabasePath) then begin
+      LogScheduledSkip(AJob.DatabaseId, ADatabaseReference.DisplayName,
+         bmGbak, 0, 'la base de datos ya tiene otra operaci'#243'n en curso.');
       Exit;
    end;
 
@@ -874,7 +910,7 @@ begin
 
                   StartPending;
                end;
-            TThread.Queue(nil, Callback);
+               QueueCallback(Callback);
          end);
       Thread.Start;
       Result := True;
@@ -892,7 +928,7 @@ procedure TBackupScheduler.StartPending;
 var
    Job : TBackupSchedulerJob;
 begin
-   if FRunning or IsAnyBackupRunning then begin
+   if FStopping or FRunning or IsAnyBackupRunning then begin
       Exit;
    end;
    while FPendingJobs.Count > 0 do begin
@@ -902,6 +938,11 @@ begin
          Exit;
       end;
    end;
+end;
+
+procedure TBackupScheduler.Stop;
+begin
+   FStopping := True;
 end;
 
 end.

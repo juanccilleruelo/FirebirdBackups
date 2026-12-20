@@ -3,10 +3,9 @@
 ## Scope and principles
 
 FirebirdBackups will orchestrate the official Firebird utilities `gbak` and
-`nbackup`; it will never copy an active `.fdb` file directly. The first
-delivery is a desktop application that performs scheduled work only while it
-is running. Windows Task Scheduler and a Windows service are explicitly out
-of scope for this stage.
+`nbackup`; it will never copy an active `.fdb` file directly. Scheduled work
+can run as a Windows service or while the desktop application is running.
+Windows Task Scheduler integration remains out of scope.
 
 All automatic and manual executions will use one execution engine. Credentials
 must not appear in commands, logs, history or error messages.
@@ -47,14 +46,15 @@ diagnostic reports the failed prerequisite and a safe corrective action.
 
 ## Phase 3: Internal scheduling
 
-Implement an in-application scheduler that evaluates enabled policies while
-FirebirdBackups is open.
+Implement a scheduler that evaluates enabled policies while the Windows service
+or the desktop application is running.
 
 - Record a scheduled run as missed if the application was not running when it
   was due.
 - Do not silently present a missed run as completed.
 - Defer the policy for recovering missed runs until a later product decision.
-- Keep Task Scheduler and Windows Service integration for a future phase.
+- Use the Windows service by default; the desktop application only runs a
+  local scheduler when the service is not active.
 
 ## Phase 4: Single execution engine
 
@@ -131,6 +131,25 @@ Use disposable databases and temporary destinations to test:
 - Conflicting runs, cancellation and interruption recovery.
 - Restore verification, failed health checks and temporary-location cleanup.
 - Accurate reporting of missed scheduled runs.
+
+## Phase 10: Windows service
+
+The service mode is enabled by default and controlled from the application
+settings.
+
+- The same executable runs as `FirebirdBackupsService` with the `-service`
+  switch. Installation and removal use elevated helper modes of the same
+  executable.
+- The service runs as `LocalSystem` and executes the scheduler and restore
+  verification on its own thread. The desktop application detects the running
+  service and does not start a second scheduler.
+- Firebird credentials are mirrored to DPAPI machine-encrypted files with
+  restricted ACLs next to the executable, because the service account cannot
+  read the interactive user's Windows Credential Manager.
+- The service logs activity and errors to the shared SQLite database. Windows
+  tray notifications remain a desktop-only feature.
+- Per-database file locks prevent the service and the desktop application from
+  running copy or restore operations on the same database simultaneously.
 
 ## Decisions pending
 

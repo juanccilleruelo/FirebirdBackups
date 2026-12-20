@@ -1,6 +1,8 @@
 program FirebirdBackups;
 
 uses
+   System.SysUtils,
+   Winapi.Windows,
    Vcl.Forms,
    Vcl.ComCtrls,
    Vcl.Dialogs,
@@ -15,6 +17,8 @@ uses
    FirebirdServerDetection in 'Source\Firebird\FirebirdServerDetection.pas',
    FirebirdCredentials in 'Source\Firebird\FirebirdCredentials.pas',
    ExternalTool in 'Source\Backup\ExternalTool.pas',
+   AsyncCallbacks in 'Source\Backup\AsyncCallbacks.pas',
+   BackupService in 'Source\Backup\BackupService.pas',
    GbakExecutor in 'Source\Backup\GbakExecutor.pas',
    NBackupExecutor in 'Source\Backup\NBackupExecutor.pas',
    BackupRuntime in 'Source\Backup\BackupRuntime.pas',
@@ -32,6 +36,8 @@ uses
    NotificationSettings in 'Source\Forms\NotificationSettings.pas'
       {NotificationSettingsForm},
    ToolPaths in 'Source\Forms\ToolPaths.pas' {ToolPathsForm},
+   ServiceSettings in 'Source\Forms\ServiceSettings.pas'
+      {ServiceSettingsForm},
    Main in 'Source\Forms\Main.pas' {MainForm};
 
 {$R *.res}
@@ -39,8 +45,39 @@ uses
 
 var
    ConfigurationDatabase: TConfigurationDatabase;
+   ExistingWindow       : HWND;
+   GuiMutex             : THandle;
 
 begin
+   if FindCmdLineSwitch('service', ['-', '/'], True) then begin
+      if not RunBackupService then begin
+         ExitCode := 1;
+      end;
+      Exit;
+   end;
+   if FindCmdLineSwitch('install-service', ['-', '/'], True) then begin
+      ExitCode := RunInstallServiceCommand;
+      Exit;
+   end;
+   if FindCmdLineSwitch('uninstall-service', ['-', '/'], True) then begin
+      ExitCode := RunUninstallServiceCommand;
+      Exit;
+   end;
+
+   SetLastError(0);
+   GuiMutex := CreateMutex(nil, True, PChar('Local\FirebirdBackups.GUI'));
+   if (GuiMutex <> 0) and (GetLastError = ERROR_ALREADY_EXISTS) then begin
+      ExistingWindow := FindWindow('TMainForm', nil);
+      if ExistingWindow <> 0 then begin
+         if IsIconic(ExistingWindow) then begin
+            ShowWindow(ExistingWindow, SW_RESTORE);
+         end;
+         SetForegroundWindow(ExistingWindow);
+      end;
+      CloseHandle(GuiMutex);
+      Exit;
+   end;
+
    Application.Initialize;
    Application.MainFormOnTaskbar := True;
    Application.Title := 'FirebirdBackups';
@@ -48,9 +85,12 @@ begin
    try
       ConfigurationDatabase.Initialize;
       Application.CreateForm(TMainForm, MainForm);
-      MainForm.Configure(ConfigurationDatabase);
+      MainForm.Configure(ConfigurationDatabase, True);
       Application.Run;
    finally
       ConfigurationDatabase.Free;
+      if GuiMutex <> 0 then begin
+         CloseHandle(GuiMutex);
+      end;
    end;
 end.
