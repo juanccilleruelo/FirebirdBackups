@@ -1,8 +1,8 @@
 object NotificationSettingsForm: TNotificationSettingsForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Configuraci'#243'n de notificaciones'
-  ClientHeight = 500
+  Caption = 'Configuraci'#243'n de notificaciones y alertas'
+  ClientHeight = 620
   ClientWidth = 620
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -27,7 +27,7 @@ object NotificationSettingsForm: TNotificationSettingsForm
     Width = 580
     Height = 32
     AutoSize = False
-    Caption = 
+    Caption =
       'Las notificaciones se muestran al usuario actual mediante el '#225'rea ' +
       'de notificaciones de Windows.'
     WordWrap = True
@@ -130,33 +130,76 @@ object NotificationSettingsForm: TNotificationSettingsForm
   end
   object HintLabel: TLabel
     Left = 20
-    Top = 414
+    Top = 526
     Width = 580
     Height = 32
     AutoSize = False
-    Caption = 
+    Caption =
       'Las notificaciones solo se muestran mientras FirebirdBackups est'#233' ' +
       'abierto. Los cambios se aplican al aceptar.'
     WordWrap = True
   end
   object AcceptButton: TButton
     Left = 410
-    Top = 456
+    Top = 580
     Width = 90
     Height = 28
     Caption = 'Aceptar'
     Default = True
-    TabOrder = 3
+    TabOrder = 4
     OnClick = AcceptButtonClick
   end
   object CancelButton: TButton
     Left = 510
-    Top = 456
+    Top = 580
     Width = 90
     Height = 28
     Cancel = True
     Caption = 'Cancelar'
     ModalResult = 2
-    TabOrder = 4
+    TabOrder = 5
+  end
+  object MaxAgeGroup: TGroupBox
+    Left = 20
+    Top = 414
+    Width = 580
+    Height = 100
+    Caption = 'Antig'#252'edad m'#225'xima de la '#250'ltima copia correcta'
+    TabOrder = 3
+    object MaxAgeEnabledCheckBox: TCheckBox
+      Left = 20
+      Top = 30
+      Width = 370
+      Height = 19
+      Caption = 'Avisar si la '#250'ltima copia correcta tiene m'#225's de'
+      TabOrder = 0
+      OnClick = MaxAgeEnabledCheckBoxClick
+    end
+    object MaxAgeDaysEdit: TEdit
+      Left = 400
+      Top = 27
+      Width = 50
+      Height = 23
+      TabOrder = 1
+      Text = '7'
+    end
+    object MaxAgeDaysLabel: TLabel
+      Left = 456
+      Top = 31
+      Width = 40
+      Height = 15
+      Caption = 'd'#237'as.'
+    end
+    object MaxAgeHintLabel: TLabel
+      Left = 20
+      Top = 62
+      Width = 540
+      Height = 28
+      AutoSize = False
+      Caption =
+        'Tambi'#233'n se avisa si una base lleva m'#225's de ese tiempo sin ninguna copia correcta. ' +
+        'La alerta se registra aunque las notificaciones de Windows est'#233'n desactivadas.'
+      WordWrap = True
+    end
   end
 end

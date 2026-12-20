@@ -28,10 +28,16 @@ type
     ScheduleCheckBox: TCheckBox;
     RetentionCheckBox: TCheckBox;
     ConnectionCheckBox: TCheckBox;
+    MaxAgeGroup: TGroupBox;
+    MaxAgeEnabledCheckBox: TCheckBox;
+    MaxAgeDaysEdit: TEdit;
+    MaxAgeDaysLabel: TLabel;
+    MaxAgeHintLabel: TLabel;
     HintLabel: TLabel;
     AcceptButton: TButton;
     CancelButton: TButton;
     procedure EnabledCheckBoxClick(Sender: TObject);
+    procedure MaxAgeEnabledCheckBoxClick(Sender: TObject);
     procedure AcceptButtonClick(Sender: TObject);
   private
     FConfigurationDatabase: TConfigurationDatabase;
@@ -47,7 +53,17 @@ implementation
 {$R *.dfm}
 
 procedure TNotificationSettingsForm.AcceptButtonClick(Sender: TObject);
+var
+   MaxAgeDays : Integer;
 begin
+   if (not TryStrToInt(Trim(MaxAgeDaysEdit.Text), MaxAgeDays)) or
+      (MaxAgeDays < 1) or (MaxAgeDays > 365) then begin
+      MessageBox(Handle,
+         PChar('La antig'#252'edad m'#225'xima debe ser un n'#250'mero de ' +
+            'd'#237'as entre 1 y 365.'),
+         'FirebirdBackups', MB_OK or MB_ICONERROR);
+      Exit;
+   end;
    try
       SaveSettings;
    except
@@ -63,6 +79,12 @@ begin
 end;
 
 procedure TNotificationSettingsForm.EnabledCheckBoxClick(Sender: TObject);
+begin
+   UpdateControls;
+end;
+
+procedure TNotificationSettingsForm.MaxAgeEnabledCheckBoxClick(
+   Sender: TObject);
 begin
    UpdateControls;
 end;
@@ -93,6 +115,8 @@ begin
    ScheduleCheckBox.Checked := Settings.NotifySchedule;
    RetentionCheckBox.Checked := Settings.NotifyRetention;
    ConnectionCheckBox.Checked := Settings.NotifyConnection;
+   MaxAgeEnabledCheckBox.Checked := Settings.MaxBackupAgeEnabled;
+   MaxAgeDaysEdit.Text := IntToStr(Settings.MaxBackupAgeDays);
    UpdateControls;
 end;
 
@@ -114,6 +138,8 @@ begin
    Settings.NotifySchedule := ScheduleCheckBox.Checked;
    Settings.NotifyRetention := RetentionCheckBox.Checked;
    Settings.NotifyConnection := ConnectionCheckBox.Checked;
+   Settings.MaxBackupAgeEnabled := MaxAgeEnabledCheckBox.Checked;
+   Settings.MaxBackupAgeDays := StrToInt(Trim(MaxAgeDaysEdit.Text));
    FConfigurationDatabase.SaveNotificationSettings(Settings);
 end;
 
@@ -121,6 +147,7 @@ procedure TNotificationSettingsForm.UpdateControls;
 begin
    ResultsGroup.Enabled := EnabledCheckBox.Checked;
    CategoriesGroup.Enabled := EnabledCheckBox.Checked;
+   MaxAgeDaysEdit.Enabled := MaxAgeEnabledCheckBox.Checked;
 end;
 
 end.

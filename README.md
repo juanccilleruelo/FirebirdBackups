@@ -337,10 +337,11 @@ datos no se borran.
   omitidas.
 - Rojo: fallos de ejecución, conexión, retención, restauración o verificación.
 
-## Notificaciones de Windows
+## Notificaciones y alertas
 
-El menú principal **Configuración > Notificaciones...** abre las preferencias de
-las notificaciones. Se pueden activar o desactivar globalmente y filtrar por
+El menú principal **Configuración > Notificaciones y alertas...** abre las
+preferencias de notificaciones y alertas. Las notificaciones se pueden activar
+o desactivar globalmente y filtrar por
 resultado (**Correcto**, **Atención**, **Error**) y por tarea (**Copia física**,
 **Copia lógica**, **Restauración**, **Verificación**, **Agenda**, **Retención** y
 **Conexión**).
@@ -359,6 +360,23 @@ reenvía el historial anterior.
 No se envían correos electrónicos. Sin un servidor SMTP ni un servicio externo
 no es posible enviar correo de forma autónoma desde el escritorio; `mailto:` o
 MAPI abrirían el cliente de correo y no sirven para avisos automáticos.
+
+## Antigüedad máxima de la última copia correcta
+
+La misma ventana permite activar una alerta de antigüedad máxima. El valor por
+defecto es 7 días y la alerta viene desactivada.
+
+Para cada base de datos registrada se consulta la última copia correcta que
+sigue disponible, sin distinguir entre `nbackup` y `gbak`. Si han pasado más
+días que el límite configurado, se registra un aviso con categoría **Agenda** y
+severidad **Atención**. Si una base nunca ha tenido una copia correcta, se
+cuenta el tiempo desde su alta.
+
+La alerta se registra aunque las notificaciones de Windows estén desactivadas;
+para que además aparezca en Windows deben estar activados el resultado
+**Atención** y la tarea **Agenda**. Se avisa una vez por estado y el aviso se
+reinicia cuando se consigue una nueva copia correcta. La comprobación solo se
+ejecuta mientras FirebirdBackups está abierto.
 
 ## Progreso de copias y restauraciones
 

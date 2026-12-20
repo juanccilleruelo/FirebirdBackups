@@ -35,17 +35,19 @@ type
   TBackupRunInfos = array of TBackupRunInfo;
 
   TNotificationSettings = record
-    Enabled         : Boolean;
-    NotifySuccess   : Boolean;
-    NotifyWarning   : Boolean;
-    NotifyError     : Boolean;
-    NotifyBackup    : Boolean;
-    NotifyLogical   : Boolean;
-    NotifyRestore   : Boolean;
-    NotifyVerify    : Boolean;
-    NotifySchedule  : Boolean;
-    NotifyRetention : Boolean;
-    NotifyConnection: Boolean;
+    Enabled             : Boolean;
+    NotifySuccess       : Boolean;
+    NotifyWarning       : Boolean;
+    NotifyError         : Boolean;
+    NotifyBackup        : Boolean;
+    NotifyLogical       : Boolean;
+    NotifyRestore       : Boolean;
+    NotifyVerify        : Boolean;
+    NotifySchedule      : Boolean;
+    NotifyRetention     : Boolean;
+    NotifyConnection    : Boolean;
+    MaxBackupAgeEnabled : Boolean;
+    MaxBackupAgeDays    : Integer;
   end;
 
   TActivityLogEntry = record
@@ -96,6 +98,7 @@ type
     procedure EnsureBackupRunsOriginColumns;
     procedure EnsureBackupRunsRetiredColumn;
     procedure EnsureBackupSchedulesLogicalColumns;
+    procedure EnsureNotificationSettingsColumns;
     function HasColumn(const ATableName, AColumnName: string): Boolean;
   public
     constructor Create;
@@ -118,11 +121,15 @@ type
     function GetBackupSchedule(ADatabaseId: Integer): TBackupSchedule;
     function GetDatabaseById(ADatabaseId: Integer;
       out ADatabaseReference: TDatabaseReference): Boolean;
+    function GetDatabaseAddedAt(ADatabaseId: Integer;
+      out ADateTime: TDateTime): Boolean;
     function GetDatabases: TDatabaseReferences;
     function GetLatestSuccessfulFullBackup(ADatabaseId: Integer;
       out ARun: TBackupRunReference): Boolean;
     function GetLatestSuccessfulLogicalBackup(ADatabaseId: Integer;
       out ARun: TBackupRunReference): Boolean;
+    function GetLatestSuccessfulBackupAt(ADatabaseId: Integer;
+      out ADateTime: TDateTime): Boolean;
     function GetNotificationSettings: TNotificationSettings;
     function GetLatestVerificationAt(ADatabaseId: Integer;
       out ADateTime: TDateTime): Boolean;
@@ -280,6 +287,10 @@ const
       '      CHECK (NOTIFY_RETENTION IN (0, 1)),                 ' +
       '   NOTIFY_CONNECTION INTEGER NOT NULL DEFAULT 1           ' +
       '      CHECK (NOTIFY_CONNECTION IN (0, 1)),                ' +
+      '   MAX_BACKUP_AGE_ENABLED INTEGER NOT NULL DEFAULT 0      ' +
+      '      CHECK (MAX_BACKUP_AGE_ENABLED IN (0, 1)),           ' +
+      '   MAX_BACKUP_AGE_DAYS INTEGER NOT NULL DEFAULT 7         ' +
+      '      CHECK (MAX_BACKUP_AGE_DAYS BETWEEN 1 AND 365),      ' +
       '   UPDATED_AT      TEXT NOT NULL                          ' +
       ')';
 
@@ -389,6 +400,8 @@ begin
    Result.NotifySchedule := True;
    Result.NotifyRetention := True;
    Result.NotifyConnection := True;
+   Result.MaxBackupAgeEnabled := False;
+   Result.MaxBackupAgeDays := 7;
 end;
 
 constructor TConfigurationDatabase.Create;
@@ -608,6 +621,20 @@ begin
    end;
 end;
 
+procedure TConfigurationDatabase.EnsureNotificationSettingsColumns;
+begin
+   if not HasColumn('NOTIFICATION_SETTINGS', 'MAX_BACKUP_AGE_ENABLED') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE NOTIFICATION_SETTINGS ADD COLUMN ' +
+         'MAX_BACKUP_AGE_ENABLED INTEGER NOT NULL DEFAULT 0');
+   end;
+   if not HasColumn('NOTIFICATION_SETTINGS', 'MAX_BACKUP_AGE_DAYS') then begin
+      FConnection.ExecSQL(
+         'ALTER TABLE NOTIFICATION_SETTINGS ADD COLUMN ' +
+         'MAX_BACKUP_AGE_DAYS INTEGER NOT NULL DEFAULT 7');
+   end;
+end;
+
 function TConfigurationDatabase.HasColumn(const ATableName,
    AColumnName: string): Boolean;
 var
@@ -639,6 +666,7 @@ begin
    FConnection.ExecSQL(CCreateActivityLogTable);
    FConnection.ExecSQL(CCreateSchedulerStateTable);
    FConnection.ExecSQL(CCreateNotificationSettingsTable);
+   EnsureNotificationSettingsColumns;
    EnsureBackupRunsRetiredColumn;
    EnsureBackupRunsOriginColumns;
    EnsureBackupSchedulesLogicalColumns;
@@ -904,6 +932,32 @@ begin
    end;
 end;
 
+function TConfigurationDatabase.GetDatabaseAddedAt(ADatabaseId: Integer;
+   out ADateTime: TDateTime): Boolean;
+var
+   Query : TFDQuery;
+begin
+   Result := False;
+   ADateTime := 0;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT ADDED_AT ' +
+         'FROM   DATABASES ' +
+         'WHERE  DB_ID = :prmDB_ID';
+      Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+      Query.Open;
+      if (not Query.Eof) and
+         ParseStoredDateTime(Query.FieldByName('ADDED_AT').AsString,
+            ADateTime) then begin
+         Result := True;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
 function TConfigurationDatabase.GetDatabases: TDatabaseReferences;
 var
    Index : Integer;
@@ -1006,6 +1060,35 @@ begin
    end;
 end;
 
+function TConfigurationDatabase.GetLatestSuccessfulBackupAt(
+   ADatabaseId: Integer; out ADateTime: TDateTime): Boolean;
+var
+   Query : TFDQuery;
+begin
+   Result := False;
+   ADateTime := 0;
+   Query := TFDQuery.Create(nil);
+   try
+      Query.Connection := FConnection;
+      Query.SQL.Text :=
+         'SELECT FINISHED_AT ' +
+         'FROM   BACKUP_RUNS ' +
+         'WHERE  DB_ID = :prmDB_ID AND OUTCOME = ' + #39'success'#39 +
+         ' AND RETIRED_AT IS NULL AND FINISHED_AT IS NOT NULL ' +
+         'ORDER BY RUN_ID DESC ' +
+         'LIMIT 1';
+      Query.ParamByName('prmDB_ID').AsInteger := ADatabaseId;
+      Query.Open;
+      if (not Query.Eof) and
+         ParseStoredDateTime(Query.FieldByName('FINISHED_AT').AsString,
+            ADateTime) then begin
+         Result := True;
+      end;
+   finally
+      Query.Free;
+   end;
+end;
+
 function TConfigurationDatabase.GetNotificationSettings: TNotificationSettings;
 var
    Query : TFDQuery;
@@ -1018,7 +1101,8 @@ begin
          'SELECT ENABLED, NOTIFY_SUCCESS, NOTIFY_WARNING, NOTIFY_ERROR, ' +
          '       NOTIFY_BACKUP, NOTIFY_LOGICAL, NOTIFY_RESTORE, ' +
          '       NOTIFY_VERIFY, NOTIFY_SCHEDULE, NOTIFY_RETENTION, ' +
-         '       NOTIFY_CONNECTION ' +
+         '       NOTIFY_CONNECTION, MAX_BACKUP_AGE_ENABLED, ' +
+         '       MAX_BACKUP_AGE_DAYS ' +
          'FROM   NOTIFICATION_SETTINGS ' +
          'WHERE  SETTINGS_ID = 1';
       Query.Open;
@@ -1044,6 +1128,10 @@ begin
             Query.FieldByName('NOTIFY_RETENTION').AsInteger <> 0;
          Result.NotifyConnection :=
             Query.FieldByName('NOTIFY_CONNECTION').AsInteger <> 0;
+         Result.MaxBackupAgeEnabled :=
+            Query.FieldByName('MAX_BACKUP_AGE_ENABLED').AsInteger <> 0;
+         Result.MaxBackupAgeDays :=
+            Query.FieldByName('MAX_BACKUP_AGE_DAYS').AsInteger;
       end;
    finally
       Query.Free;
@@ -1063,12 +1151,15 @@ begin
          '   SETTINGS_ID, ENABLED, NOTIFY_SUCCESS, NOTIFY_WARNING,   ' +
          '   NOTIFY_ERROR, NOTIFY_BACKUP, NOTIFY_LOGICAL,             ' +
          '   NOTIFY_RESTORE, NOTIFY_VERIFY, NOTIFY_SCHEDULE,         ' +
-         '   NOTIFY_RETENTION, NOTIFY_CONNECTION, UPDATED_AT)        ' +
+         '   NOTIFY_RETENTION, NOTIFY_CONNECTION, MAX_BACKUP_AGE_ENABLED, ' +
+         '   MAX_BACKUP_AGE_DAYS, UPDATED_AT)                        ' +
          'VALUES (                                                   ' +
          '   1, :prmENABLED, :prmNOTIFY_SUCCESS, :prmNOTIFY_WARNING, ' +
          '   :prmNOTIFY_ERROR, :prmNOTIFY_BACKUP, :prmNOTIFY_LOGICAL, ' +
          '   :prmNOTIFY_RESTORE, :prmNOTIFY_VERIFY, :prmNOTIFY_SCHEDULE, ' +
-         '   :prmNOTIFY_RETENTION, :prmNOTIFY_CONNECTION, :prmUPDATED_AT) ' +
+         '   :prmNOTIFY_RETENTION, :prmNOTIFY_CONNECTION, ' +
+         '   :prmMAX_BACKUP_AGE_ENABLED, :prmMAX_BACKUP_AGE_DAYS, ' +
+         '   :prmUPDATED_AT)                                      ' +
          'ON CONFLICT(SETTINGS_ID) DO UPDATE SET                    ' +
          '   ENABLED = excluded.ENABLED,                            ' +
          '   NOTIFY_SUCCESS = excluded.NOTIFY_SUCCESS,              ' +
@@ -1081,6 +1172,8 @@ begin
          '   NOTIFY_SCHEDULE = excluded.NOTIFY_SCHEDULE,            ' +
          '   NOTIFY_RETENTION = excluded.NOTIFY_RETENTION,          ' +
          '   NOTIFY_CONNECTION = excluded.NOTIFY_CONNECTION,        ' +
+         '   MAX_BACKUP_AGE_ENABLED = excluded.MAX_BACKUP_AGE_ENABLED, ' +
+         '   MAX_BACKUP_AGE_DAYS = excluded.MAX_BACKUP_AGE_DAYS,   ' +
          '   UPDATED_AT = excluded.UPDATED_AT';
       Query.ParamByName('prmENABLED'          ).AsInteger := Ord(ASettings.Enabled);
       Query.ParamByName('prmNOTIFY_SUCCESS'   ).AsInteger := Ord(ASettings.NotifySuccess);
@@ -1093,6 +1186,10 @@ begin
       Query.ParamByName('prmNOTIFY_SCHEDULE'  ).AsInteger := Ord(ASettings.NotifySchedule);
       Query.ParamByName('prmNOTIFY_RETENTION' ).AsInteger := Ord(ASettings.NotifyRetention);
       Query.ParamByName('prmNOTIFY_CONNECTION').AsInteger := Ord(ASettings.NotifyConnection);
+      Query.ParamByName('prmMAX_BACKUP_AGE_ENABLED').AsInteger :=
+         Ord(ASettings.MaxBackupAgeEnabled);
+      Query.ParamByName('prmMAX_BACKUP_AGE_DAYS').AsInteger :=
+         ASettings.MaxBackupAgeDays;
       Query.ParamByName('prmUPDATED_AT'       ).AsString  :=
          FormatDateTime(CLocalDateTimeFormat, Now);
       Query.ExecSQL;

@@ -679,7 +679,7 @@ object MainForm: TMainForm
     object SettingsMenuItem: TMenuItem
       Caption = '&Configuraci'#243'n'
       object NotificationSettingsMenuItem: TMenuItem
-        Caption = '&Notificaciones...'
+        Caption = '&Notificaciones y alertas...'
         OnClick = NotificationSettingsMenuItemClick
       end
     end

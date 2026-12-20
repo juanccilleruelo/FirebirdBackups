@@ -92,6 +92,7 @@
         <DCCReference Include="Source\Backup\NBackupExecutor.pas"/>
         <DCCReference Include="Source\Backup\BackupRuntime.pas"/>
         <DCCReference Include="Source\Backup\WindowsNotifications.pas"/>
+        <DCCReference Include="Source\Backup\BackupAgeMonitor.pas"/>
         <DCCReference Include="Source\Backup\BackupRetention.pas"/>
         <DCCReference Include="Source\Backup\BackupRestore.pas"/>
         <DCCReference Include="Source\Backup\BackupScheduler.pas"/>

@@ -5,6 +5,7 @@ interface
 uses
   About,
   ActivityLog,
+  BackupAgeMonitor,
   BackupRestore,
   BackupScheduler,
   ConfigurationDatabase,
@@ -29,6 +30,7 @@ type
     FActivityLogLoaded: Boolean;
     FActivityLogLoadedDatabaseId: Integer;
     FActivityLogSelectedId: Integer;
+    FBackupAgeMonitor: TBackupAgeMonitor;
     FBackupScheduler: TBackupScheduler;
     FBackupVerification: TBackupVerificationScheduler;
     FBackupHistorySignature: string;
@@ -367,6 +369,8 @@ begin
 end;
 
 procedure TMainForm.Configure(AConfigurationDatabase: TConfigurationDatabase);
+var
+   Settings : TNotificationSettings;
 begin
    SchedulerTimer.Enabled := False;
    ActivityLogTimer.Enabled := False;
@@ -385,6 +389,10 @@ begin
       FNotificationService.Free;
       FNotificationService := nil;
    end;
+   if FBackupAgeMonitor <> nil then begin
+      FBackupAgeMonitor.Free;
+      FBackupAgeMonitor := nil;
+   end;
    PruneAllRetiredBackupHistory(FConfigurationDatabase);
    EnsureLogicalStateImages;
    LoadDatabaseNodes;
@@ -393,11 +401,14 @@ begin
    FBackupScheduler.Initialize;
    FBackupVerification :=
       TBackupVerificationScheduler.Create(FConfigurationDatabase);
+   Settings := FConfigurationDatabase.GetNotificationSettings;
    FNotificationService :=
       TWindowsNotificationService.Create(Application.Icon);
-   FNotificationService.UpdateSettings(
-      FConfigurationDatabase.GetNotificationSettings);
+   FNotificationService.UpdateSettings(Settings);
    FLastNotifiedLogId := FConfigurationDatabase.GetLatestActivityLogId;
+   FBackupAgeMonitor := TBackupAgeMonitor.Create(FConfigurationDatabase);
+   FBackupAgeMonitor.UpdateSettings(Settings);
+   FBackupAgeMonitor.Check(Now);
    SchedulerTimer.Enabled := True;
    ActivityLogTimer.Enabled := True;
    ProgressTimer.Enabled := True;
@@ -418,6 +429,7 @@ begin
    FBackupScheduler.Free;
    FBackupVerification.Free;
    FNotificationService.Free;
+   FBackupAgeMonitor.Free;
    inherited Destroy;
 end;
 
@@ -1252,6 +1264,7 @@ end;
 
 procedure TMainForm.NotificationSettingsMenuItemClick(Sender: TObject);
 var
+   Settings     : TNotificationSettings;
    SettingsForm : TNotificationSettingsForm;
 begin
    if FConfigurationDatabase = nil then begin
@@ -1261,9 +1274,13 @@ begin
    try
       SettingsForm.Initialize(FConfigurationDatabase);
       if SettingsForm.ShowModal = mrOk then begin
+         Settings := FConfigurationDatabase.GetNotificationSettings;
          if FNotificationService <> nil then begin
-            FNotificationService.UpdateSettings(
-               FConfigurationDatabase.GetNotificationSettings);
+            FNotificationService.UpdateSettings(Settings);
+         end;
+         if FBackupAgeMonitor <> nil then begin
+            FBackupAgeMonitor.UpdateSettings(Settings);
+            FBackupAgeMonitor.Check(Now);
          end;
       end;
    finally
@@ -1676,6 +1693,9 @@ begin
    end;
    if FBackupVerification <> nil then begin
       FBackupVerification.Check(Now);
+   end;
+   if FBackupAgeMonitor <> nil then begin
+      FBackupAgeMonitor.Check(Now);
    end;
 end;
 
